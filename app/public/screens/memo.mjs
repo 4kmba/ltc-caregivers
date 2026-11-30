@@ -20,8 +20,9 @@ export function render(root, ctx) {
   const memo = isToday ? notebook.memoOfDay(ctx.today()) : notebook.getPage(ctx.params.arg);
   if (!isToday && memo?.type !== "memo") return renderMissing(root, ctx);
   const key = isToday ? "today" : memo.id;
-  // 저장하는 날: 오늘 메모는 누르는 순간의 날짜, 저장한 메모는 그 메모의 날짜.
-  const dayOf = () => (isToday ? ctx.today() : memo.day);
+  // 저장하는 날: 화면을 열 때 메모가 있었으면 그 메모의 날짜(자정을 넘겨 저장해도 다음 날로 복사하지 않는다).
+  // 빈 오늘 메모는 누르는 순간의 날짜에 새로 만든다.
+  const dayOf = () => memo?.day ?? ctx.today();
   const draft = ctx.takeMemoDraft(key);
 
   const status = el("p", { class: "memo-status", role: "status" });
@@ -84,7 +85,7 @@ export function render(root, ctx) {
         "header",
         { class: "page-head" },
         el("a", { class: "back-link", href: "#/" }, ctx.icon("back", 24), "처음 화면"),
-        el("h1", { class: "page-situation" }, `${dayTitle(isToday ? ctx.today() : memo.day)} 메모`)
+        el("h1", { class: "page-situation" }, `${dayTitle(memo?.day ?? ctx.today())} 메모`)
       ),
       el(
         "div",
