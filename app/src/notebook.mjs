@@ -111,15 +111,12 @@ export function createNotebook(storage, now = Date.now) {
       const memo = { type: "memo", day, text: "", asked: [], ...fields, id: makeId(createdAt), createdAt };
       return write(storage, [...pages, memo]) ? memo.id : null;
     },
-    // 찾아본 질문을 그날 메모에 남긴다. 같은 질문 글(앞뒤 띄어쓰기 제외)이면 새 결과로 바꾼다.
+    // 찾아본 질문을 그날 메모 맨 뒤(가장 최근)에 남긴다. 같은 질문 글(앞뒤 띄어쓰기 제외)이 있으면 그것을 빼고 새 결과로 둔다.
     addMemoAsk(day, { query, found }) {
       const q = typeof query === "string" ? query.trim() : "";
       const memo = this.memoOfDay(day);
-      const asked = Array.isArray(memo?.asked) ? memo.asked.filter((a) => a?.query !== q) : [];
-      const at = memo ? memo.asked.findIndex((a) => a?.query === q) : -1;
-      const entry = { query: q, found: Array.isArray(found) ? found : [] };
-      if (at >= 0) asked.splice(at, 0, entry);
-      else asked.push(entry);
+      const before = Array.isArray(memo?.asked) ? memo.asked : [];
+      const asked = [...before.filter((a) => a?.query !== q), { query: q, found: Array.isArray(found) ? found : [] }];
       return this.saveMemo(day, { asked });
     },
   };
