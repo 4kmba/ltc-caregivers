@@ -266,6 +266,9 @@ function newSessionFromPage(page) {
   if (!s || s.ready === false) return null;
   newSession(s.id);
   session.answers = cleanAnswers(page.answers);
+  // 기본 정보를 요약할지 다시 물을지도 이 기록의 답으로 정한다(가장 최근 기록과 섞이지 않게).
+  const basic = new Set(basicKeys());
+  session.lastBasic = Object.fromEntries(Object.entries(session.answers).filter(([k]) => basic.has(k)));
   session.methodId = methodOf(page.methodId) ? page.methodId : null;
   return session;
 }
