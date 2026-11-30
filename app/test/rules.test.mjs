@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { candidateCards, cardMatches, rankMethods, ruleList } from "../src/rules.mjs";
+import { loadContent } from "../src/content.mjs";
 
 // 카드 한 장이 보호자의 답에 맞는지 본다. 스펙 6절 "할 일 후보 거르기"의 첫 조각이다.
 
@@ -32,7 +33,7 @@ test("when_not의 조건이 하나라도 맞으면 뺀다", () => {
 });
 
 test("when_any는 묶음 가운데 하나만 맞으면 된다", () => {
-  // 실제 카드 S1-01과 같은 모양: 알아보는 중이거나, 대화가 가끔 어렵거나, 진단을 모르면
+  // 일반 동작: 알아보는 중이거나, 대화가 가끔 어렵거나, 진단을 모르면. 실제 S1-01은 아래 테스트가 파일에서 읽어 본다.
   const card = {
     situations: ["suspect", "symptom"],
     when_any: [{ situation: ["suspect"] }, { talk: ["sometimes", "hard"] }, { diagnoses: ["unknown"] }]
@@ -41,6 +42,19 @@ test("when_any는 묶음 가운데 하나만 맞으면 된다", () => {
   assert.equal(cardMatches(card, { situation: "symptom", talk: "hard", diagnoses: ["stroke"] }), true);
   assert.equal(cardMatches(card, { situation: "symptom", talk: "normal", diagnoses: ["unknown"] }), true);
   assert.equal(cardMatches(card, { situation: "symptom", talk: "normal", diagnoses: ["stroke"] }), false);
+});
+
+test("실제 카드 S1-01은 증상 악화에서 기억·행동 변화나 진단을 모를 때만 나온다", () => {
+  // when_any 첫 묶음이 카드의 상황 전체와 같으면 언제나 맞아 나머지 조건이 쓸모없어진다(#84).
+  const card = loadContent().cards.find((c) => c.id === "S1-01");
+  const symptom = { situation: "symptom", diagnoses: ["stroke"], talk: "normal" };
+  assert.equal(cardMatches(card, { situation: "suspect", diagnoses: ["stroke"] }), true, "알아보는 중이면 나온다");
+  assert.equal(cardMatches(card, { ...symptom, change: "memory" }), true, "뇌졸중 뒤 기억이 나빠지면 나온다");
+  assert.equal(cardMatches(card, { ...symptom, change: "behavior" }), true);
+  assert.equal(cardMatches(card, { ...symptom, change: "daily" }), false, "일상생활 변화만이면 나오지 않는다");
+  assert.equal(cardMatches(card, { ...symptom, change: "daily", talk: "hard" }), false, "뇌졸중으로 말씀만 어려워도 나오지 않는다");
+  assert.equal(cardMatches(card, { ...symptom, change: "daily", diagnoses: ["unknown"] }), true, "진단을 모르면 나온다");
+  assert.equal(cardMatches(card, { ...symptom, change: "memory", diagnoses: ["dementia"] }), false, "치매 진단이 있으면 빠진다");
 });
 
 test("when_any의 한 묶음 안에 조건이 여럿이면 모두 맞아야 그 묶음이 맞는다", () => {
