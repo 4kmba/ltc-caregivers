@@ -5,7 +5,7 @@
 //   tasks: 테스트에서 자리 표를 바꿔 끼울 때만 쓴다. { 이름: 자리 객체 }
 //   GET  /, /<파일>          publicDir의 파일
 //   GET  /src/<이름>.mjs     브라우저가 쓰는 모듈. 허용 목록만
-//   GET  /api/content        visibleContent(content, { showUnverified })
+//   GET  /api/content        visibleContent(content, { showUnverified }), 설문 주소가 있으면 surveyUrl
 //   POST /api/task/<이름>    JSON 본문을 받아 runTask 결과 { value, usedAi, reason }를 그대로 돌려줌
 // 오류 응답의 본문은 { error: "<짧은 영어 코드>" }만 담는다.
 import fs from "node:fs";
@@ -133,9 +133,11 @@ function isClientAbort(err, req) {
   return err?.code === "ECONNRESET" || err?.message === "aborted" || (req.destroyed && !req.complete);
 }
 
-export function createHandler({ call, content, showUnverified = false, publicDir, loadPrompt = realLoadPrompt, tasks }) {
+export function createHandler({ call, content, showUnverified = false, publicDir, loadPrompt = realLoadPrompt, tasks, surveyUrl }) {
   // 자리 객체는 한 번만 만든다. 기본 모드에서는 확인 전 카드가 AI에도 대체 목록에도 들어가지 않는다.
   const visible = visibleContent(content, { showUnverified });
+  // 사용성 설문 주소(SURVEY_URL). https 주소일 때만 화면에 내려 보내 모든 화면 아래에 링크로 둔다.
+  const contentBody = typeof surveyUrl === "string" && /^https:\/\/\S+$/.test(surveyUrl) ? { ...visible, surveyUrl } : visible;
   const slots = tasks
     ? new Map(Object.entries(tasks))
     : new Map(Object.entries(SLOTS).map(([name, make]) => [name, make(visible)]));
@@ -183,7 +185,7 @@ export function createHandler({ call, content, showUnverified = false, publicDir
     const urlPath = (req.url ?? "/").split("?")[0];
     if (urlPath === "/api/content") {
       if (req.method !== "GET" && req.method !== "HEAD") return sendError(res, 405, "method_not_allowed", { Allow: "GET, HEAD" });
-      return sendJson(res, 200, visible);
+      return sendJson(res, 200, contentBody);
     }
     if (urlPath.startsWith("/api/task/")) return handleTask(req, res, urlPath.slice("/api/task/".length));
     if (urlPath.startsWith("/api/")) return sendError(res, 404, "not_found");

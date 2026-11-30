@@ -275,3 +275,11 @@ test("클라이언트가 중간에 끊으면 아무것도 찍지 않는다", asy
   });
   assert.deepEqual(printed, []);
 });
+
+test("설문 주소는 https일 때만 /api/content에 실린다", async () => {
+  const withSurvey = await start({ surveyUrl: "https://forms.gle/x" });
+  assert.equal((await (await fetch(`${withSurvey}/api/content`)).json()).surveyUrl, "https://forms.gle/x");
+  const bad = await start({ surveyUrl: "javascript:alert(1)" });
+  assert.equal("surveyUrl" in (await (await fetch(`${bad}/api/content`)).json()), false);
+  assert.equal("surveyUrl" in (await (await fetch(`${base}/api/content`)).json()), false);
+});
