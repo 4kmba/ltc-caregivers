@@ -197,3 +197,44 @@ test("1등이 둘 이상이거나 모두 0점이면 잘 맞을 수 있음을 붙
   const zero = rankMethods(methodsFixture, { situation: "fall" });
   assert.deepEqual(zero.map((r) => r.fits), [false, false]);
 });
+
+// 등급 확인 1단계(spec-method-grade-check). 등급이 필요한 방식은 등급이 없으면 점수를 매기지 않고 뒤로 보낸다.
+const gradeFixture = [
+  { id: "service", situation: "hospital", needs_grade: true, rules: [rule("daytime_family", ["no"], 2)] },
+  { id: "stay", situation: "hospital", rules: [rule("hospital_stay", ["long"], 2)] },
+  { id: "short", situation: "hospital", needs_grade: true, rules: [rule("hospital_stay", ["soon"], 1)] }
+];
+
+test("등급이 없으면 등급이 필요한 방식은 0점, 잘 맞을 수 있음 없이 뒤로 가고 needsGrade가 붙는다", () => {
+  for (const grade of ["none", "applying", "unknown", undefined]) {
+    const ranked = rankMethods(gradeFixture, { situation: "hospital", grade, daytime_family: "no", hospital_stay: "soon" });
+    assert.deepEqual(
+      ranked.map((r) => [r.method.id, r.score, r.fits, r.needsGrade]),
+      [["stay", 0, false, false], ["service", 0, false, true], ["short", 0, false, true]],
+      `등급 답: ${grade}`
+    );
+  }
+});
+
+test("쓸 수 있는 방식 가운데 1등이 하나뿐이면 그 방식에만 잘 맞을 수 있음을 붙인다", () => {
+  const ranked = rankMethods(gradeFixture, { situation: "hospital", grade: "none", daytime_family: "no", hospital_stay: "long" });
+  assert.deepEqual(ranked.map((r) => [r.method.id, r.fits]), [["stay", true], ["service", false], ["short", false]]);
+});
+
+test("등급이 있으면(1~5등급, 인지지원등급) 지금처럼 점수로만 줄 세운다", () => {
+  for (const grade of ["g1", "g5", "cognitive"]) {
+    const ranked = rankMethods(gradeFixture, { situation: "hospital", grade, daytime_family: "no", hospital_stay: "soon" });
+    assert.deepEqual(
+      ranked.map((r) => [r.method.id, r.score, r.fits, r.needsGrade]),
+      [["service", 2, true, false], ["short", 1, false, false], ["stay", 0, false, false]],
+      `등급 답: ${grade}`
+    );
+  }
+});
+
+test("실제 퇴원 방식: 곧 퇴원, 등급 없음, 낮에 가족 없음이면 요양병원이 앞에 오고 단기보호를 추천하지 않는다", () => {
+  const ranked = rankMethods(loadContent().methods, { situation: "hospital", grade: "none", hospital_stay: "soon", daytime_family: "no" });
+  assert.equal(ranked[0].method.id, "hospital-stay");
+  assert.ok(ranked.every((r) => !(r.fits && r.method.needs_grade)), "등급이 필요한 방식에 잘 맞을 수 있음이 붙지 않는다");
+  assert.deepEqual(ranked.filter((r) => r.needsGrade).map((r) => r.method.id).sort(), ["hospital-home-services", "hospital-short-stay"]);
+});
