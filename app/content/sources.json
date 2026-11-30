@@ -2001,6 +2001,50 @@
       ]
     },
     {
+      "id": "kdca_stroke_brief",
+      "kind": "page",
+      "name": "정책브리핑: 질병관리청 \"뇌졸중 증상 느끼면 즉시 119 신고\" (2025-10-29)",
+      "org": "질병관리청",
+      "url": "https://www.korea.kr/news/policyNewsView.do?newsId=148953347",
+      "phone": null,
+      "summary": "",
+      "checks": [
+        {
+          "by": "유정민",
+          "date": "2026-11-30"
+        },
+        {
+          "by": "백민경",
+          "date": "2026-11-30"
+        }
+      ],
+      "from": [
+        "한수연"
+      ]
+    },
+    {
+      "id": "kdca_stroke_video",
+      "kind": "page",
+      "name": "질병관리청 영상자료: 뇌졸중 조기증상 의심되면 즉시 119!",
+      "org": "질병관리청",
+      "url": "https://www.kdca.go.kr/bbs/kdca/47/218748/artclView.do",
+      "phone": null,
+      "summary": "",
+      "checks": [
+        {
+          "by": "유정민",
+          "date": "2026-11-30"
+        },
+        {
+          "by": "백민경",
+          "date": "2026-11-30"
+        }
+      ],
+      "from": [
+        "한수연"
+      ]
+    },
+    {
       "id": "mental_delirium",
       "kind": "page",
       "name": "국가정신건강정보포털: 섬망",
