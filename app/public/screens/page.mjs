@@ -1,4 +1,5 @@
 import { MEDICAL_LINE, sourceList } from "/screens/qa-view.mjs";
+import { shareText } from "/src/share.mjs";
 
 // 수첩 페이지. 이후 맡는 자리: 김영균(틀), B2(오늘 정리한 내용), B3(질문에 답하기).
 // 주소: #/page/new(이번 답으로 만들기), #/page/<id>(저장한 페이지), #/page/unsaved(저장하지 못한 페이지).
@@ -6,7 +7,7 @@ import { MEDICAL_LINE, sourceList } from "/screens/qa-view.mjs";
 // 오늘 적은 내용·고른 돌봄 방법·지난번과 달라진 것(흰 카드 하나) / 이날 읽은 질문 / 이럴 때 다시 제안을 받아 보세요 / 의료진 질문.
 // 연락처와 링크는 sources에서만 꺼낸다. AI가 쓴 글(why, 요약, 답)에서 번호나 링크를 꺼내지 않는다.
 // 모양은 11/25 디자인 개선안 ver2의 기록: 노랑 머리(처음 화면, 날짜, 상황, 기본 정보 한 줄) 아래 바탕 위에 흰 카드가 놓인다.
-// 아직 만들지 않은 "상황이 바뀌었어요"와 "가족에게 보낼 글 복사"는 버튼을 두지 않는다.
+// 맨 아래 확인 문구 위에 "카톡으로 보낼 글 복사"(노랑 버튼)를 둔다. 휴대폰 클립보드에 복사만 하고 앱이 보내지 않는다.
 
 const CONFIRM_LINE = "제안 내용은 틀릴 수 있어요. 신청하기 전에 공단(1577‑1000)이나 담당 기관에 확인해 주세요.";
 const URGENT_LINE = "어르신이 위급해 보이면 먼저 119에 전화하세요.";
@@ -62,6 +63,45 @@ async function renderBuilding(root, ctx) {
     return;
   }
   ctx.nav(`#/page/${encodeURIComponent(result.id ?? "unsaved")}`, { replace: true });
+}
+
+// 카톡으로 보낼 글 복사. 클립보드 API가 막히면 숨긴 글 상자를 골라 복사하고, 그것도 안 되면 글을 펼쳐 직접 복사하게 한다.
+function shareBlock(ctx, page) {
+  const { el } = ctx;
+  const text = shareText(page, ctx.content, { dateText: typeof page.createdAt === "number" ? longDate(page.createdAt) : "" });
+  const status = el("p", { class: "share-status", role: "status" });
+  const manual = el("div", { class: "share-manual" });
+  function legacyCopy() {
+    const box = el("textarea", { class: "share-hidden", readonly: true, "aria-hidden": "true", tabindex: "-1" });
+    box.value = text;
+    document.body.appendChild(box);
+    box.select();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      ok = false;
+    }
+    box.remove();
+    return ok;
+  }
+  async function copy() {
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {
+      ok = legacyCopy();
+    }
+    if (ok) {
+      status.textContent = "복사했어요. 카톡 대화방에 붙여 넣어 주세요.";
+      ctx.fill(manual);
+    } else {
+      status.textContent = "복사하지 못했어요. 글을 길게 눌러 직접 복사해 주세요.";
+      ctx.fill(manual, el("pre", { class: "share-text" }, text));
+    }
+  }
+  return el("div", { class: "share" }, el("button", { class: "share-button", type: "button", onclick: copy }, "카톡으로 보낼 글 복사"), status, manual);
 }
 
 function section(el, title, ...children) {
@@ -340,6 +380,7 @@ function renderPage(root, ctx, page, pageId) {
           ? plainSection(el, "다음 진료 때 의료진에게 물어볼 질문", el("p", { class: "note" }, MEDICAL_LINE), el("ul", { class: "watch" }, medical.map((m) => el("li", {}, m))))
           : null,
 
+        shareBlock(ctx, page),
         el(
           "footer",
           { class: "page-foot" },
