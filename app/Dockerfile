@@ -1,6 +1,7 @@
-# 돌봄수첩 서버 이미지. onpod 무료 앱에 올린다(app/ 안에서):
-#   onpod app deploy --build . --shape single --free-tier --name carenote --port 7860 --no-ai-ready --env SHOW_UNVERIFIED=1
-# SHOW_UNVERIFIED=1은 검수 전 시안을 보여 줄 때만 준다. 화면 맨 위에 "검수 전 시안" 띠가 뜬다.
+# 돌봄수첩 서버 이미지. onpod 무료 앱에 올린다(app/ 안에서). 보호자 사용성 테스트용(두 사람이 확인한 내용만, AI 키 없음):
+#   onpod app deploy --build . --shape single --free-tier --name carenote --port 7860 --no-ai-ready --env SURVEY_URL=<설문 주소>
+# SURVEY_URL을 주면 모든 화면 아래에 "써 보신 의견 남기기" 링크가 생긴다(https 주소만).
+# 팀 검수용으로 확인 전 내용까지 보려면 --env SHOW_UNVERIFIED=1을 더한다. 오른쪽 위에 작은 DEV 표시가 뜬다.
 # 로컬에서 시험: docker build -t carenote app && docker run --rm -p 7860:7860 -e SHOW_UNVERIFIED=1 carenote
 # 키(ANTHROPIC_API_KEY)는 이 파일과 저장소에 적지 않는다. 넣을 때는 배포한 사람이 직접 환경 변수로 넣는다.
 
