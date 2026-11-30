@@ -35,6 +35,15 @@ function write(storage, pages) {
   }
 }
 
+// 상황 질문을 거쳐 만든 기록인지. 메모(type: "memo")와 모르는 종류는 아니다.
+const isRecord = (p) => isObject(p) && p.type === undefined && isObject(p.answers);
+
+// 휴대폰 현지 시간 기준 날짜 "YYYY-MM-DD".
+export function todayKey(t) {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 export function createNotebook(storage, now = Date.now) {
   const time = (p) => (typeof p.createdAt === "number" && Number.isFinite(p.createdAt) ? p.createdAt : 0);
   // 같은 시각이면 배열 뒤쪽(나중에 저장한 것)이 먼저 온다.
@@ -78,9 +87,40 @@ export function createNotebook(storage, now = Date.now) {
         // 지우지 못해도 화면이 멈추지 않게 한다.
       }
     },
+    // 기본 정보를 채울 지난 답. 상황 질문을 거쳐 만든 기록(type이 없는 항목)에서만 가져오고, 메모는 건너뛴다.
     lastAnswers() {
-      const [latest] = newestFirst(read(storage));
-      return latest && isObject(latest.answers) ? latest.answers : null;
+      const latest = newestFirst(read(storage)).find(isRecord);
+      return latest ? latest.answers : null;
+    },
+    // 그날(YYYY-MM-DD) 메모. 없으면 null.
+    memoOfDay(day) {
+      return read(storage).find((p) => p.type === "memo" && p.day === day) ?? null;
+    },
+    // 그날 메모를 만들거나 고친다. text와 asked만 받는다. createdAt은 처음 저장한 시각 그대로. 실패하면 null.
+    saveMemo(day, patch = {}) {
+      const pages = read(storage);
+      const fields = {};
+      if (typeof patch.text === "string") fields.text = patch.text;
+      if (Array.isArray(patch.asked)) fields.asked = patch.asked;
+      const i = pages.findIndex((p) => p.type === "memo" && p.day === day);
+      if (i >= 0) {
+        pages[i] = { ...pages[i], ...fields };
+        return write(storage, pages) ? pages[i].id : null;
+      }
+      const createdAt = now();
+      const memo = { type: "memo", day, text: "", asked: [], ...fields, id: makeId(createdAt), createdAt };
+      return write(storage, [...pages, memo]) ? memo.id : null;
+    },
+    // 찾아본 질문을 그날 메모에 남긴다. 같은 질문 글(앞뒤 띄어쓰기 제외)이면 새 결과로 바꾼다.
+    addMemoAsk(day, { query, found }) {
+      const q = typeof query === "string" ? query.trim() : "";
+      const memo = this.memoOfDay(day);
+      const asked = Array.isArray(memo?.asked) ? memo.asked.filter((a) => a?.query !== q) : [];
+      const at = memo ? memo.asked.findIndex((a) => a?.query === q) : -1;
+      const entry = { query: q, found: Array.isArray(found) ? found : [] };
+      if (at >= 0) asked.splice(at, 0, entry);
+      else asked.push(entry);
+      return this.saveMemo(day, { asked });
     },
   };
 }
