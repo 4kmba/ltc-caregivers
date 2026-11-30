@@ -5,6 +5,7 @@
 //   #/compare     돌봄 방식 비교 (screens/compare.mjs)
 //   #/page/<id>   수첩 페이지. new는 만들기, unsaved는 저장하지 못한 페이지 (screens/page.mjs)
 //   #/emergency   응급 안내 (screens/emergency.mjs)
+//   #/topics      주제별 질문과 답. #/topics/<주제>는 그 주제의 질문 (screens/topics.mjs)
 // 판단은 서버가 내보내는 모듈(rules, notebook, emergency)에 맡긴다. 이 파일은 화면을 잇고 서버와 저장소에 연결만 한다.
 // 온디바이스 원칙(스펙 7절, 8절): 서버로 보내는 것은 api() 한 곳에서만, 허용한 칸만 담는다.
 import { rankMethods, cardMatches } from "/src/rules.mjs";
@@ -15,6 +16,7 @@ import * as questions from "/screens/questions.mjs";
 import * as compare from "/screens/compare.mjs";
 import * as page from "/screens/page.mjs";
 import * as emergency from "/screens/emergency.mjs";
+import * as topics from "/screens/topics.mjs";
 
 const root = document.getElementById("app");
 const PREFS_KEY = "dolbom.prefs.v1";
@@ -508,6 +510,7 @@ function route() {
     head === "compare" ? compare :
     head === "page" ? page :
     head === "emergency" ? emergency :
+    head === "topics" ? topics :
     cover;
   // 응급 안내를 닫지 않고 다른 화면으로 갔으면 이어서 할 단계는 잊는다.
   if (screen !== emergency) pendingEmergency = null;

@@ -33,7 +33,7 @@ const SLOTS = {
 };
 
 // 브라우저에 내보내는 모듈. 셋 다 다른 모듈을 가져오지 않는다.
-const BROWSER_MODULES = new Set(["rules.mjs", "emergency.mjs", "notebook.mjs"]);
+const BROWSER_MODULES = new Set(["rules.mjs", "emergency.mjs", "notebook.mjs", "qa-find.mjs"]);
 
 // HTML 응답에 붙인다. 바깥 스크립트, 분석, 추적을 브라우저가 막는다(스펙 8절).
 const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'";

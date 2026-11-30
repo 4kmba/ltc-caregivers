@@ -1,3 +1,5 @@
+import { MEDICAL_LINE, sourceList } from "/screens/qa-view.mjs";
+
 // 수첩 페이지. 이후 맡는 자리: 김영균(틀), B2(오늘 정리한 내용), B3(질문에 답하기).
 // 주소: #/page/new(이번 답으로 만들기), #/page/<id>(저장한 페이지), #/page/unsaved(저장하지 못한 페이지).
 // 제목(날짜, 상황) 아래에 기본 정보 한 줄. 그 아래는 디자인 개선안 ver2의 순서: 가장 먼저 살펴볼 제안 / 더 살펴볼 제안 /
@@ -9,7 +11,6 @@
 const CONFIRM_LINE = "제안 내용은 틀릴 수 있어요. 신청하기 전에 공단(1577‑1000)이나 담당 기관에 확인해 주세요.";
 const URGENT_LINE = "어르신이 위급해 보이면 먼저 119에 전화하세요.";
 const REASSURE_LINE = "아래 제안을 꼭 다 하지 않아도 괜찮아요. 필요한 것부터 살펴보세요.";
-const MEDICAL_LINE = "아래 내용은 참고용이에요. 정확한 판단은 의료진과 상담해 주세요.";
 
 // 머리의 날짜는 "2026년 11월 25일" 꼴.
 const longDate = (t) => new Date(t).toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric" });
@@ -87,17 +88,6 @@ function contactList(ctx, ids) {
         s.url ? el("a", { class: "text-link", href: s.url, target: "_blank", rel: "noopener noreferrer" }, "홈페이지 열기") : null
       )
     )
-  );
-}
-
-function sourceList(ctx, ids) {
-  const { el } = ctx;
-  const found = (ids ?? []).map(ctx.sourceOf).filter(Boolean);
-  if (!found.length) return null;
-  return el(
-    "ul",
-    { class: "sources" },
-    found.map((s) => el("li", {}, s.url ? el("a", { class: "text-link", href: s.url, target: "_blank", rel: "noopener noreferrer" }, s.name) : s.name, s.org ? ` (${s.org})` : ""))
   );
 }
 
