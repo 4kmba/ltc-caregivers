@@ -9,10 +9,18 @@
 const lines = (el, v) => (Array.isArray(v) ? v : [v]).filter(Boolean).map((x) => el("span", { class: "dd-line" }, x));
 const present = (v) => (Array.isArray(v) ? v.length > 0 : Boolean(v));
 
+// 등급이 필요한 방식인데 등급이 없다고 답했을 때 카드에 붙이는 한 줄(spec-method-grade-check). 답에 따라 다음 할 일이 다르다.
+const NEEDS_GRADE_NOTE = {
+  none: "장기요양등급이 있어야 쓸 수 있어요. 먼저 등급을 신청해야 해요.",
+  applying: "장기요양등급이 나와야 쓸 수 있어요."
+};
+const NEEDS_GRADE_DEFAULT = "장기요양등급이 있어야 쓸 수 있어요. 등급이 있는지 먼저 확인해 주세요.";
+
 export function render(root, ctx) {
   const { el, session } = ctx;
   if (!session) return ctx.nav("#/", { replace: true });
-  const ranked = ctx.rankMethods(ctx.content.methods, { ...ctx.currentAnswers(), situation: session.situation });
+  const answers = ctx.currentAnswers();
+  const ranked = ctx.rankMethods(ctx.content.methods, { ...answers, situation: session.situation });
   if (ranked.length === 0) return ctx.nav("#/page/new", { replace: true });
 
   const pick = (methodId) => {
@@ -24,7 +32,7 @@ export function render(root, ctx) {
   // 더 확인하면 좋은 것: 이번에 건너뛴 상황별 질문과 조건부 질문. 답하면 비교가 더 정확해진다.
   const skipped = ctx.steps().filter((s) => s.kind === "pick" && !(s.q.key in session.answers));
 
-  function methodCard({ method, fits, reason }) {
+  function methodCard({ method, fits, reason, needsGrade }) {
     const points = [
       ["좋은 점", method.pros],
       ["어려운 점", method.cons],
@@ -42,6 +50,7 @@ export function render(root, ctx) {
         { class: "method-top" },
         fits ? el("span", { class: "fits-tag" }, ctx.icon("check", 14), "답하신 상황과 잘 맞을 수 있어요") : null,
         fits && reason ? el("p", { class: "fits-reason" }, reason) : null,
+        needsGrade ? el("p", { class: "needs-grade" }, NEEDS_GRADE_NOTE[answers.grade] ?? NEEDS_GRADE_DEFAULT) : null,
         el("h2", { class: "method-title" }, method.title),
         method.summary ? el("p", { class: "method-summary" }, method.summary) : null
       ),

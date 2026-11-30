@@ -67,17 +67,24 @@ export function ruleList(candidates, answers, size = 6, mustIds = []) {
 // 돌봄 방식 점수: 고른 상황의 방식마다 답에 맞는 규칙의 점수를 더한다. AI를 쓰지 않는다.
 // reason은 맞은 규칙 가운데 점수가 가장 큰 규칙의 이유 문장이다.
 // 1등이 하나뿐이고 0점보다 클 때만 fits(잘 맞을 수 있음)를 붙인다. 동점이면 결정을 대신하지 않는다.
+// 장기요양등급이 있다고 보는 답. 없어요·신청 중·모름·답하지 않음은 등급이 없다고 본다(spec-method-grade-check).
+const HAS_GRADE = ["g1", "g2", "g3", "g4", "g5", "cognitive"];
+
 export function rankMethods(methods, answers) {
-  const ranked = methods
+  const hasGrade = HAS_GRADE.includes(answers.grade);
+  const scored = methods
     .filter((method) => method.situation === answers.situation)
     .map((method) => {
+      // 등급이 필요한 방식은 등급이 없으면 점수를 매기지 않는다.
+      if (method.needs_grade && !hasGrade) return { method, score: 0, reason: null, needsGrade: true };
       const matched = method.rules.filter((r) => overlaps(answers[r.key], r.is));
       const top = [...matched].sort((a, b) => b.score - a.score)[0];
-      return { method, score: matched.reduce((sum, r) => sum + r.score, 0), reason: top?.reason ?? null };
-    })
-    // sort는 같은 점수끼리 원래 순서를 지키므로, 동점이면 파일에 적힌 순서대로 놓인다.
-    .sort((a, b) => b.score - a.score);
-  const [best, second] = ranked;
+      return { method, score: matched.reduce((sum, r) => sum + r.score, 0), reason: top?.reason ?? null, needsGrade: false };
+    });
+  // 쓸 수 있는 방식을 점수 순으로 먼저, 등급이 필요한 방식은 파일 순서대로 뒤에 둔다.
+  // sort는 같은 점수끼리 원래 순서를 지키므로, 동점이면 파일에 적힌 순서대로 놓인다.
+  const ranked = [...scored.filter((r) => !r.needsGrade).sort((a, b) => b.score - a.score), ...scored.filter((r) => r.needsGrade)];
+  const [best, second] = ranked.filter((r) => !r.needsGrade);
   const soleTop = best && best.score > 0 && !(second && second.score === best.score);
-  return ranked.map((r, i) => ({ ...r, fits: soleTop && i === 0 }));
+  return ranked.map((r) => ({ ...r, fits: soleTop && r === best }));
 }

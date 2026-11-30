@@ -1,9 +1,10 @@
 {
-  "note": "돌봄 방식. rules의 점수를 더해 1등이 하나뿐이면 그 방식에 '우리 상황과 잘 맞을 수 있음'과 reason을 붙인다. cost에는 공식 자료의 기준만 적는다.",
+  "note": "돌봄 방식. rules의 점수를 더해 1등이 하나뿐이면 그 방식에 '우리 상황과 잘 맞을 수 있음'과 reason을 붙인다. cost에는 공식 자료의 기준만 적는다. needs_grade가 참인 방식은 장기요양등급(1~5등급, 인지지원등급)이 있어야 쓸 수 있어, 등급이 없거나 신청 중이거나 모른다고 답하면 점수를 매기지 않고 뒤에 두며 '잘 맞을 수 있음'을 붙이지 않는다(spec-method-grade-check).",
   "methods": [
     {
       "id": "symptom-home-more",
       "situation": "symptom",
+      "needs_grade": true,
       "title": "집에서 돌보며 방문요양 시간 늘리기",
       "summary": "지금 생활을 유지하면서 방문요양으로 돌봄 시간을 늘려요.",
       "pros": [
@@ -57,6 +58,7 @@
     {
       "id": "symptom-daycare",
       "situation": "symptom",
+      "needs_grade": true,
       "title": "주야간보호센터 다니기",
       "summary": "평일 낮에는 센터에서 지내시고 저녁과 주말은 가족이 돌봐요.",
       "pros": [
@@ -116,6 +118,7 @@
     {
       "id": "symptom-facility",
       "situation": "symptom",
+      "needs_grade": true,
       "title": "요양원 입소 알아보기",
       "summary": "하루 종일 돌봄 인력이 있는 시설로 옮기는 것을 알아봐요.",
       "pros": [
@@ -177,6 +180,7 @@
     {
       "id": "fall-home-recover",
       "situation": "fall",
+      "needs_grade": true,
       "title": "집에서 회복하며 방문요양·복지용구 쓰기",
       "summary": "집에서 회복하면서 방문요양과 안전손잡이 같은 복지용구로 도움을 받아요.",
       "pros": [
@@ -230,6 +234,7 @@
     {
       "id": "fall-rehab",
       "situation": "fall",
+      "needs_grade": false,
       "title": "병원에서 재활하며 회복하기",
       "summary": "병원에 머물며 재활 치료를 받고, 그사이 퇴원 뒤 돌봄을 준비해요.",
       "pros": [
@@ -283,6 +288,7 @@
     {
       "id": "fall-short-stay",
       "situation": "fall",
+      "needs_grade": false,
       "title": "단기보호나 가족 교대로 회복 기간 넘기기",
       "summary": "회복하는 몇 주 동안만 단기보호나 가족 교대로 돌봄을 늘려요.",
       "pros": [
@@ -333,6 +339,7 @@
     {
       "id": "caregiver-family-rotation",
       "situation": "caregiver_out",
+      "needs_grade": false,
       "title": "다른 가족과 교대 일정 짜기",
       "summary": "주 보호자가 빠지는 동안 다른 가족이 날짜를 나눠 돌봐요.",
       "pros": [
@@ -383,6 +390,7 @@
     {
       "id": "caregiver-more-service",
       "situation": "caregiver_out",
+      "needs_grade": true,
       "title": "그 기간만 서비스 늘리기",
       "summary": "지금 이용하는 방문요양이나 주야간보호 시간을 그 기간에만 늘려요.",
       "pros": [
@@ -434,6 +442,7 @@
     {
       "id": "caregiver-respite",
       "situation": "caregiver_out",
+      "needs_grade": true,
       "title": "단기보호로 잠시 맡기기",
       "summary": "며칠에서 몇 주 동안 단기보호 기관에서 지내시도록 해요.",
       "pros": [
@@ -485,6 +494,7 @@
     {
       "id": "hospital-home-services",
       "situation": "hospital",
+      "needs_grade": true,
       "title": "퇴원 뒤 집에서 방문요양·주야간보호 바로 이어 쓰기",
       "summary": "퇴원 날짜에 맞춰 방문요양이나 주야간보호를 미리 잡고 집으로 모셔요.",
       "pros": [
@@ -545,6 +555,7 @@
     {
       "id": "hospital-short-stay",
       "situation": "hospital",
+      "needs_grade": true,
       "title": "퇴원 뒤 단기보호로 돌봄 공백 줄이기",
       "summary": "퇴원하고 바로 집으로 오기 어려우면 단기보호를 써요. 한 달에 9일까지 쓸 수 있고, 가족의 병원 치료나 이사처럼 갑작스러운 사정이 있으면 한 번에 9일씩 1년에 4번까지 늘릴 수 있어요.",
       "pros": [
@@ -596,6 +607,7 @@
     {
       "id": "hospital-stay",
       "situation": "hospital",
+      "needs_grade": false,
       "title": "요양병원에서 더 지내며 회복하기",
       "summary": "치료가 더 필요하면 요양병원에 머물며 회복을 지켜봐요.",
       "pros": [
