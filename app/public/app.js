@@ -260,7 +260,7 @@ function newSession(situationId) {
 
 // "상황이 바뀌었어요"(통합 스펙 3절 11번): 그 기록의 답을 채운 질문을 다시 연다. 바뀐 답만 고치면 된다.
 // 걱정 한 줄과 보충 질문은 비운다. 그 상황이 지금 화면에 나오지 않으면 null.
-// 새 기록의 "지난번과 달라진 것", 체크 유지, "지난번에 없던 제안"은 buildPage가 같은 상황의 가장 최근 기록과 비교해 붙인다.
+// 새 기록의 "지난번과 달라진 것", 체크 유지, "지난번에 없던 제안"은 buildPage가 이 기록과 비교해 붙인다.
 function newSessionFromPage(page) {
   const s = situationOf(page?.situation);
   if (!s || s.ready === false) return null;
@@ -270,6 +270,8 @@ function newSessionFromPage(page) {
   const basic = new Set(basicKeys());
   session.lastBasic = Object.fromEntries(Object.entries(session.answers).filter(([k]) => basic.has(k)));
   session.methodId = methodOf(page.methodId) ? page.methodId : null;
+  // 새 기록의 "지난번과 달라진 것"과 체크 유지는 이 기록과 비교한다.
+  session.basePageId = page.id ?? null;
   return session;
 }
 
@@ -425,7 +427,9 @@ async function buildPage() {
 
   const items = pick.value.items.filter((it) => cardOf(it?.card_id));
   // 같은 상황의 가장 최근 페이지하고만 비교한다. 없으면 비교하지 않는다(스펙 3절 7단계).
-  const prev = lastPageOfSituation(notebook.listPages(), session.situation);
+  // "상황이 바뀌었어요"로 시작했으면 그때 연 기록과 비교한다. 아니면 같은 상황의 가장 최근 기록과 비교한다.
+  const opened = session.basePageId ? notebook.getPage(session.basePageId) : null;
+  const prev = opened?.situation === session.situation ? opened : lastPageOfSituation(notebook.listPages(), session.situation);
   const carried = carryChecks(prev, items);
   const summaryText =
     summary.ok && typeof summary.value === "string" && summary.value.trim()
