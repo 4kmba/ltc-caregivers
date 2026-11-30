@@ -5,11 +5,12 @@
 //   #/compare     돌봄 방식 비교 (screens/compare.mjs)
 //   #/page/<id>   수첩 페이지. new는 만들기, unsaved는 저장하지 못한 페이지 (screens/page.mjs)
 //   #/emergency   응급 안내 (screens/emergency.mjs)
+//   #/memo/<id>   오늘 메모와 궁금한 것 묻기. today는 오늘 메모 (screens/memo.mjs)
 //   #/topics      주제별 질문과 답. #/topics/<주제>는 그 주제의 질문 (screens/topics.mjs)
 // 판단은 서버가 내보내는 모듈(rules, notebook, emergency)에 맡긴다. 이 파일은 화면을 잇고 서버와 저장소에 연결만 한다.
 // 온디바이스 원칙(스펙 7절, 8절): 서버로 보내는 것은 api() 한 곳에서만, 허용한 칸만 담는다.
 import { rankMethods, cardMatches } from "/src/rules.mjs";
-import { createNotebook, carryChecks, changedAnswers, lastPageOfSituation } from "/src/notebook.mjs";
+import { createNotebook, carryChecks, changedAnswers, lastPageOfSituation, todayKey } from "/src/notebook.mjs";
 import { detectEmergency, emergencyContacts } from "/src/emergency.mjs";
 import * as cover from "/screens/cover.mjs";
 import * as questions from "/screens/questions.mjs";
@@ -17,6 +18,7 @@ import * as compare from "/screens/compare.mjs";
 import * as page from "/screens/page.mjs";
 import * as emergency from "/screens/emergency.mjs";
 import * as topics from "/screens/topics.mjs";
+import * as memo from "/screens/memo.mjs";
 
 const root = document.getElementById("app");
 const PREFS_KEY = "dolbom.prefs.v1";
@@ -329,6 +331,31 @@ function checkEmergency(texts, next) {
 }
 let pendingEmergency = null;
 
+// ---- 메모 화면의 응급 확인 (메모리에만) ----
+// 메모 화면에 들어온 뒤 이미 띄운 신호 종류. 다른 화면에서 메모 화면으로 새로 들어오면 비운다.
+let memoSeenKinds = [];
+// 응급 안내로 떠나기 전 적던 글 { key, text, query }. 같은 메모로 돌아오면 칸을 채우고 지운다.
+let memoDraft = null;
+
+// 메모와 질문 칸의 글에 처음 보는 응급 신호가 있으면 글을 붙잡아 두고 응급 안내로 보낸 뒤 true.
+function checkMemoEmergency(texts, draft) {
+  const list = texts.filter((t) => typeof t === "string");
+  const fresh = detectEmergency(list).filter((k) => !memoSeenKinds.includes(k));
+  if (fresh.length === 0) return false;
+  memoSeenKinds = [...memoSeenKinds, ...fresh];
+  memoDraft = draft;
+  pendingEmergency = { kinds: memoSeenKinds, next: location.hash, quote: signalTexts(list), backLabel: "전화했어요. 메모로 돌아가기" };
+  nav("#/emergency");
+  return true;
+}
+
+function takeMemoDraft(key) {
+  if (!memoDraft || memoDraft.key !== key) return null;
+  const d = memoDraft;
+  memoDraft = null;
+  return d;
+}
+
 // 응급 신호가 잡힌 글만 골라 응급 화면에 인용한다. 이 브라우저 안에서만 쓰고 서버로 보내지 않는다.
 function signalTexts(texts) {
   return texts.filter((t) => typeof t === "string" && t.trim() && detectEmergency([t]).length > 0).map((t) => t.trim());
@@ -495,10 +522,15 @@ const ctx = {
   getPage,
   updatePage,
   settle,
+  today: () => todayKey(Date.now()),
+  checkMemoEmergency,
+  takeMemoDraft,
   clearPendingEmergency() {
     pendingEmergency = null;
   },
 };
+
+let lastScreen = null;
 
 function route() {
   const hash = location.hash.replace(/^#/, "") || "/";
@@ -511,9 +543,14 @@ function route() {
     head === "page" ? page :
     head === "emergency" ? emergency :
     head === "topics" ? topics :
+    head === "memo" ? memo :
     cover;
   // 응급 안내를 닫지 않고 다른 화면으로 갔으면 이어서 할 단계는 잊는다.
   if (screen !== emergency) pendingEmergency = null;
+  // 메모 화면의 응급 확인 상태는 메모와 응급 안내 사이를 오갈 때만 남긴다.
+  if (screen !== memo && screen !== emergency) memoDraft = null;
+  if (screen === memo && lastScreen !== emergency && lastScreen !== memo) memoSeenKinds = [];
+  lastScreen = screen;
   root.replaceChildren();
   screen.render(root, { ...ctx, params: { head: head ?? "", arg: arg ? decodeURIComponent(arg) : null } });
 }

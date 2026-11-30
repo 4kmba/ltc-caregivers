@@ -56,7 +56,7 @@ export function render(root, ctx) {
         else ctx.nav("#/");
       },
     },
-    pending ? "전화했어요. 제안 이어서 보기" : "이전 화면으로"
+    pending ? pending.backLabel ?? "전화했어요. 제안 이어서 보기" : "이전 화면으로"
   );
 
   ctx.put(
