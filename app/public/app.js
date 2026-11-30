@@ -258,6 +258,18 @@ function newSession(situationId) {
   return session;
 }
 
+// "상황이 바뀌었어요"(통합 스펙 3절 11번): 그 기록의 답을 채운 질문을 다시 연다. 바뀐 답만 고치면 된다.
+// 걱정 한 줄과 보충 질문은 비운다. 그 상황이 지금 화면에 나오지 않으면 null.
+// 새 기록의 "지난번과 달라진 것", 체크 유지, "지난번에 없던 제안"은 buildPage가 같은 상황의 가장 최근 기록과 비교해 붙인다.
+function newSessionFromPage(page) {
+  const s = situationOf(page?.situation);
+  if (!s || s.ready === false) return null;
+  newSession(s.id);
+  session.answers = cleanAnswers(page.answers);
+  session.methodId = methodOf(page.methodId) ? page.methodId : null;
+  return session;
+}
+
 // 조건부 질문(지금 받는 서비스는 어떠세요?)이 지금 답에 붙는지. 판단은 rules.mjs의 cardMatches에 맡긴다.
 function conditionalApplies(q, answers) {
   return cardMatches({ situations: [session.situation], when: q.when, when_not: q.when_not }, { ...answers, situation: session.situation });
@@ -507,6 +519,7 @@ const ctx = {
   api,
   rankMethods,
   newSession,
+  newSessionFromPage,
   steps,
   basicLine,
   knownLabel,

@@ -104,6 +104,23 @@ function shareBlock(ctx, page) {
   return el("div", { class: "share" }, el("button", { class: "share-button", type: "button", onclick: copy }, "카톡으로 보낼 글 복사"), status, manual);
 }
 
+// 상황이 바뀌었어요: 이 기록의 답을 채운 질문을 다시 열어 새 기록을 받는다. 그 상황이 지금 화면에 나오지 않으면 두지 않는다.
+function retakeBlock(ctx, page) {
+  const { el } = ctx;
+  const s = ctx.situationOf(page.situation);
+  if (!s || s.ready === false) return null;
+  const start = () => {
+    if (!ctx.newSessionFromPage(page)) return;
+    ctx.nav(`#/q/${ctx.steps()[0].id}`);
+  };
+  return el(
+    "div",
+    { class: "retake" },
+    el("button", { class: "secondary", type: "button", onclick: start }, "상황이 바뀌었어요"),
+    el("p", { class: "page-meta" }, "이번에 답한 내용이 채워진 질문이 열려요. 바뀐 답만 고치면 새 날짜의 기록이 생기고, 이 기록은 그대로 남아요.")
+  );
+}
+
 function section(el, title, ...children) {
   return el("section", { class: "page-section" }, el("h2", { class: "page-h2" }, title), ...children);
 }
@@ -376,6 +393,7 @@ function renderPage(root, ctx, page, pageId) {
         recordParts.length ? el("div", { class: "record-card" }, recordParts) : null,
         el("section", { class: "opened-card" }, el("h2", { class: "page-h2" }, "이날 읽은 질문"), openedBox),
         watch.length ? plainSection(el, "이럴 때 다시 제안을 받아 보세요", el("ul", { class: "watch" }, watch.map((w) => el("li", {}, w)))) : null,
+        retakeBlock(ctx, page),
         medical.length
           ? plainSection(el, "다음 진료 때 의료진에게 물어볼 질문", el("p", { class: "note" }, MEDICAL_LINE), el("ul", { class: "watch" }, medical.map((m) => el("li", {}, m))))
           : null,
