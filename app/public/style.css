@@ -357,3 +357,11 @@ textarea { min-height: 7.5rem; margin-top: 0.75rem; }
 .memo-status:empty { display: none; }
 .memo-status { font-weight: 600; }
 .cover-clear { align-self: center; }
+
+/* 카톡으로 보낼 글 복사 (screens/page.mjs) */
+.share { display: flex; flex-direction: column; gap: 0.5rem; padding-top: 0.5rem; }
+.share-button { width: 100%; min-height: 3.75rem; border: 0; border-radius: 0.875rem; background: var(--cover-yellow); color: var(--on-yellow); font-size: 1.1875rem; font-weight: 700; }
+.share-status:empty { display: none; }
+.share-status { font-weight: 600; }
+.share-text { white-space: pre-wrap; padding: 0.875rem 1rem; border: 1.5px solid var(--rule); border-radius: 0.75rem; background: var(--card); font: inherit; font-size: 0.9375rem; line-height: 1.6; user-select: all; }
+.share-hidden { position: fixed; top: 0; left: -9999px; opacity: 0; }
