@@ -43,3 +43,8 @@ test("첫 제안이 화면에서 빠졌으면 그 줄과 연락할 곳을 생략
 test("링크 주소가 없다", () => {
   assert.doesNotMatch(shareText(page(), content, { dateText: "오늘" }), /https?:/);
 });
+
+test("첫 제안이 빠졌으면 화면처럼 다음으로 보이는 제안을 쓴다", () => {
+  const text = shareText(page({ items: [{ card_id: "없는카드" }, { card_id: "S2-05" }] }), content, { dateText: "오늘" });
+  assert.match(text, /가장 먼저 살펴볼 제안: 복지용구로/);
+});

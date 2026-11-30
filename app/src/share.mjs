@@ -10,9 +10,9 @@ export function shareText(page, content, { dateText = "" } = {}) {
   if (summary) lines.push("", "오늘 적은 내용", summary);
   if (page?.compare) lines.push("", `고른 돌봄 방법: ${page.methodTitle ?? "아직 정하지 않았어요"}`);
 
-  // 가장 먼저 살펴볼 제안은 기록의 첫 제안. 검수가 풀려 화면에서 빠졌으면 그 줄과 연락할 곳을 생략한다.
-  const firstId = Array.isArray(page?.items) ? page.items[0]?.card_id : undefined;
-  const card = (content?.cards ?? []).find((c) => c.id === firstId);
+  // 가장 먼저 살펴볼 제안은 기록 화면과 같이 지금 보이는 제안 가운데 첫 번째. 하나도 없으면 그 줄과 연락할 곳을 생략한다.
+  const cards = content?.cards ?? [];
+  const card = (Array.isArray(page?.items) ? page.items : []).map((it) => cards.find((c) => c.id === it?.card_id)).find(Boolean);
   if (card) {
     lines.push("", `가장 먼저 살펴볼 제안: ${card.title}`);
     const contacts = (card.contact_ids ?? [])
