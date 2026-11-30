@@ -20,6 +20,8 @@ export function render(root, ctx) {
   if (params.arg === "new") return renderBuilding(root, ctx);
   const page = ctx.getPage(params.arg);
   if (!page) return renderMissing(root, ctx);
+  // 메모는 메모 화면에서 연다.
+  if (page.type === "memo") return ctx.nav(`#/memo/${encodeURIComponent(page.id)}`, { replace: true });
   renderPage(root, ctx, page, params.arg);
 }
 
