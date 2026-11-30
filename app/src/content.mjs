@@ -1,4 +1,4 @@
-// 내용 파일 다섯 개를 읽고, 서로 가리키는 번호가 맞는지 점검하고, 화면에 낼 수 있는 내용만 골라낸다.
+// 내용 파일 여섯 개(같은 뜻 낱말 표 포함)를 읽고, 서로 가리키는 번호가 맞는지 점검하고, 화면에 낼 수 있는 내용만 골라낸다.
 // 화면과 서버는 이 모듈을 거쳐서만 내용을 읽는다.
 import { readFileSync } from "node:fs";
 
@@ -11,7 +11,8 @@ export function loadContent() {
   const { cards, buckets } = read("cards.json");
   const { qa } = read("qa.json");
   const { sources } = read("sources.json");
-  return { basic, situations, conditional, topics, methods, cards, buckets, qa, sources };
+  const { groups: synonyms } = read("synonyms.json");
+  return { basic, situations, conditional, topics, methods, cards, buckets, qa, sources, synonyms };
 }
 
 // 확인한 사람이 서로 다른 두 명 이상이면 확인된 자료다.
@@ -126,6 +127,15 @@ export function validateContent(content) {
       else if (!card.situations.includes(s.id)) errors.push(`상황 ${s.id}: 꼭 넣을 카드 ${id}는 이 상황의 카드가 아닙니다`);
     }
   }
+
+  // 같은 뜻 낱말 표: 두 글자 이상 낱말 두 개 이상의 묶음.
+  const groups = content.synonyms ?? [];
+  if (!Array.isArray(groups)) errors.push("같은 뜻 낱말 표가 목록이 아닙니다");
+  else
+    groups.forEach((g, i) => {
+      const ok = Array.isArray(g) && g.length >= 2 && g.every((w) => typeof w === "string" && w.replace(/\s/g, "").length >= 2);
+      if (!ok) errors.push(`같은 뜻 낱말 묶음 ${i + 1}: 두 글자 이상 낱말 두 개 이상이어야 합니다`);
+    });
 
   errors.push(...phoneErrors(content));
   return errors;

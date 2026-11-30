@@ -105,3 +105,10 @@ test("자료 목록에 없는 번호를 가리키면 알려 준다", () => {
   f.cards[0].source_ids.push("zzz");
   assert.ok(validateContent(f).some((e) => e.includes("자료 목록에 없는 번호 zzz")));
 });
+
+test("같은 뜻 낱말 표는 두 글자 이상 낱말 두 개 이상의 묶음이다", () => {
+  assert.ok(Array.isArray(content.synonyms) && content.synonyms.length > 0);
+  for (const bad of [[["낙상"]], [["넘어지", "낙"]], ["낙상"], [[1, 2]]]) {
+    assert.ok(validateContent({ ...content, synonyms: bad }).some((e) => e.includes("같은 뜻 낱말")), JSON.stringify(bad));
+  }
+});
