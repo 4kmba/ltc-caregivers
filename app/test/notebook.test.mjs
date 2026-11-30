@@ -217,3 +217,19 @@ test("저장소가 던지면 saveMemo와 addMemoAsk는 null", () => {
   assert.equal(book.saveMemo("2026-11-30", { text: "x" }), null);
   assert.equal(book.addMemoAsk("2026-11-30", { query: "x", found: [] }), null);
 });
+
+test("저장된 메모의 asked가 목록이 아니어도 addMemoAsk는 멈추지 않는다", () => {
+  const storage = fakeStorage();
+  storage.setItem(KEY, JSON.stringify({ version: 1, pages: [{ type: "memo", day: "2026-11-30", text: "", asked: "깨진 값", id: "m", createdAt: 1 }] }));
+  const book = createNotebook(storage, () => 2);
+  assert.equal(book.addMemoAsk("2026-11-30", { query: "질문", found: [] }), "m");
+  assert.equal(book.memoOfDay("2026-11-30").asked.length, 1);
+});
+
+test("같은 질문을 다시 찾으면 가장 최근 것으로 맨 뒤에 둔다", () => {
+  const book = clockedNotebook(fakeStorage());
+  book.addMemoAsk("2026-11-30", { query: "가", found: [] });
+  book.addMemoAsk("2026-11-30", { query: "나", found: [] });
+  book.addMemoAsk("2026-11-30", { query: "가", found: [] });
+  assert.deepEqual(book.memoOfDay("2026-11-30").asked.map((a) => a.query), ["나", "가"]);
+});

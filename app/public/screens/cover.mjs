@@ -3,7 +3,7 @@
 // 그 아래 바탕 위에 "지난 기록" 목록(최근 기록을 뺀 나머지, 5개까지), 맨 아래 화면 폭 가득한 "우리 상황에 맞는 제안 받기"와 저장 안내·"위급할 때 연락처".
 // 처음 온 사람에게는 최근 기록 카드 대신 저장 안내 문단을 보여 준다. 돌보는 대상 칸은 아직 없다(뒤로 미룬 일).
 // 시작 버튼 아래에 "오늘 있었던 일 적기"(#/memo/today)와 주제별 질문과 답(#/topics) 링크를 둔다.
-// 최근 기록 카드는 상황 질문을 거친 기록만 가리킨다. 지난 기록 목록은 기록과 메모를 날짜순으로 섞고, 메모 줄은 "메모"라고만 적는다.
+// 최근 기록 카드는 상황 질문을 거친 기록만 가리킨다. 기록 없이 메모만 있으면 최근 메모를 가리킨다. 지난 기록 목록은 기록과 메모를 날짜순으로 섞고, 메모 줄은 "메모"라고만 적는다.
 // 맨 아래 "모든 기록 지우기"는 저장한 것이 있을 때만 둔다(통합 스펙 9절).
 
 const PAST = 5;
@@ -30,7 +30,9 @@ export function render(root, ctx) {
   const pages = ctx.notebook.listPages();
   const isMemo = (p) => p.type === "memo";
   const latest = pages.find((p) => !isMemo(p)) ?? null;
-  const past = pages.filter((p) => p !== latest).slice(0, PAST);
+  // 기록 없이 메모만 있으면 최근 카드에 가장 최근 메모를 둔다(적은 글은 카드에 보여 주지 않는다).
+  const latestMemo = latest ? null : pages.find(isMemo) ?? null;
+  const past = pages.filter((p) => p !== latest && p !== latestMemo).slice(0, PAST);
   const shortName = (p) => (isMemo(p) ? "메모" : ctx.situationOf(p.situation)?.short ?? p.situationTitle ?? "");
   const href = (p) => `#/${isMemo(p) ? "memo" : "page"}/${encodeURIComponent(p.id)}`;
 
@@ -45,6 +47,15 @@ export function render(root, ctx) {
       el("h2", { class: "recent-title" }, "가장 먼저 살펴볼 제안"),
       card ? el("p", { class: "recent-todo" }, card.title) : null,
       el("a", { class: "recent-go", href: href(latest) }, "이 기록 보기", ctx.icon("right", 20))
+    );
+  } else if (latestMemo) {
+    recent = el(
+      "section",
+      { class: "recent", "aria-label": "최근 메모" },
+      hasDate(latestMemo) ? el("p", { class: "recent-meta" }, `${monthDay(latestMemo.createdAt)} · 메모`) : null,
+      el("h2", { class: "recent-title" }, "최근 메모"),
+      el("p", { class: "recent-todo" }, "상황이 바뀌면 '우리 상황에 맞는 제안 받기'로 제안을 받아 보세요."),
+      el("a", { class: "recent-go", href: href(latestMemo) }, "이 메모 보기", ctx.icon("right", 20))
     );
   } else {
     recent = el("p", { class: "cover-note" }, "작성하신 기록은 이 휴대폰에만 저장돼요. 휴대폰을 바꾸거나 인터넷 사용 기록을 지우면 기록도 함께 지워져요.");

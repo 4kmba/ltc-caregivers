@@ -349,6 +349,11 @@ function checkMemoEmergency(texts, draft) {
   return true;
 }
 
+// 메모 화면에서 "위급할 때 연락처"로 갈 때 적던 글을 붙잡아 둔다. 돌아오면 takeMemoDraft로 다시 채운다.
+function holdMemoDraft(draft) {
+  memoDraft = draft;
+}
+
 function takeMemoDraft(key) {
   if (!memoDraft || memoDraft.key !== key) return null;
   const d = memoDraft;
@@ -525,6 +530,7 @@ const ctx = {
   today: () => todayKey(Date.now()),
   checkMemoEmergency,
   takeMemoDraft,
+  holdMemoDraft,
   clearPendingEmergency() {
     pendingEmergency = null;
   },

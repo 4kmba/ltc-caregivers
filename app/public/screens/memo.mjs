@@ -56,7 +56,12 @@ export function render(root, ctx) {
     );
   }
 
-  const askedList = el("div", { class: "memo-asked-list" }, [...(memo?.asked ?? [])].reverse().map(askedBlock));
+  // 이 화면에서 보여 줄 질문 기록. 가장 최근에 찾은 것은 위 results에, 나머지는 아래 목록에 최근 것부터 둔다.
+  // 같은 질문 글로 다시 찾으면 예전 결과를 목록에서 빼서 한 번만 보이게 한다.
+  let asked = Array.isArray(memo?.asked) ? [...memo.asked] : [];
+  const askedList = el("div", { class: "memo-asked-list" });
+  const drawAsked = (except = null) => ctx.fill(askedList, asked.filter((a) => a.query !== except).reverse().map(askedBlock));
+  drawAsked();
 
   function search(event) {
     event.preventDefault();
@@ -65,7 +70,9 @@ export function render(root, ctx) {
     if (emergency()) return;
     const found = findQa(q, ctx.content).map(({ qa }) => ({ qaId: qa.id, q: qa.q, a: qa.a }));
     const entry = { query: q, found };
+    asked = [...asked.filter((a) => a.query !== q), entry];
     ctx.fill(results, askedBlock(entry));
+    drawAsked(q);
     if (!ctx.notebook.addMemoAsk(dayOf(), entry)) say(`${SAVE_FAILED}.`);
     else say(found.length ? `가까운 질문 ${found.length}개를 찾았어요.` : `${NOT_FOUND}.`);
   }
@@ -103,7 +110,8 @@ export function render(root, ctx) {
         status,
         el("button", { class: "primary", type: "button", onclick: save }, "저장하기"),
         el("p", { class: "page-meta" }, "메모는 이 휴대폰에만 저장돼요. 이름, 주소, 연락처는 적지 말아 주세요."),
-        el("div", { class: "page-foot-row" }, el("a", { class: "help-link", href: "#/emergency" }, ctx.icon("phone", 18), "위급할 때 연락처"))
+        // 위급할 때 연락처를 보고 돌아와도 적던 글이 남도록 떠나기 전에 붙잡아 둔다.
+        el("div", { class: "page-foot-row" }, el("a", { class: "help-link", href: "#/emergency", onclick: () => ctx.holdMemoDraft({ key, text: text.value, query: query.value }) }, ctx.icon("phone", 18), "위급할 때 연락처"))
       )
     )
   );
