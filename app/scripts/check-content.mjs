@@ -1,7 +1,9 @@
 // 내용 파일을 점검하고 검수가 얼마나 남았는지 보여 준다.
 // 실행: npm run check:content  (app 폴더에서)
 // 번호가 틀린 곳이 있으면 종료 코드 1로 끝난다.
-import { loadContent, reviewReport, validateContent } from "../src/content.mjs";
+import { readFileSync } from "node:fs";
+import { loadContent, reviewReport, validateContent, visibleContent } from "../src/content.mjs";
+import { findQa } from "../src/qa-find.mjs";
 
 const content = loadContent();
 const errors = validateContent(content);
@@ -32,6 +34,15 @@ console.table(
   report.unverified.slice(0, 15).map((s) => ({ 번호: s.id, 이름: s.name, "확인한 사람": s.checks, 쓰는곳: s.used }))
 );
 console.log(`확인이 더 필요한 자료는 모두 ${report.unverified.length}개입니다.`);
+
+// 메모의 "궁금한 것 묻기" 시험 질문을 지금 화면에 나오는 질문만으로 돌려 본다. npm test는 전체 질문으로 돌린다.
+const queries = JSON.parse(readFileSync(new URL("../test/fixtures/memo-queries.json", import.meta.url), "utf-8")).queries;
+const visible = visibleContent(content);
+const shown = new Set(visible.qa.map((q) => q.id));
+const available = queries.filter((x) => x.expect.some((id) => shown.has(id)));
+const found = available.filter((x) => findQa(x.query, visible).some((r) => x.expect.includes(r.qa.id)));
+console.log("\n## 메모 질문 찾기 시험 (지금 화면에 나오는 질문 기준)");
+console.log(`기대 답이 화면에 나오는 시험 질문 ${available.length} / ${queries.length}, 그 가운데 3개 안에 찾은 것 ${found.length}`);
 
 if (errors.length) {
   console.error(`\n## 고쳐야 할 곳 ${errors.length}개`);

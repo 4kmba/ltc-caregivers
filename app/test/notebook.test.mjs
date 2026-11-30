@@ -158,3 +158,78 @@ test("같은 상황의 가장 최근 페이지만 고른다", async () => {
   assert.equal(lastPageOfSituation(pages, "other"), null);
   assert.equal(lastPageOfSituation(null, "fall"), null);
 });
+
+// ---- 메모(spec-daily-note) ----
+import { todayKey } from "../src/notebook.mjs";
+
+function throwingStorage() {
+  const s = fakeStorage();
+  s.setItem = () => {
+    throw new Error("quota");
+  };
+  return s;
+}
+
+test("todayKey는 현지 날짜를 쓴다", () => {
+  assert.equal(todayKey(new Date(2026, 10, 30, 23, 59).getTime()), "2026-11-30");
+  assert.equal(todayKey(new Date(2026, 11, 1, 0, 1).getTime()), "2026-12-01");
+});
+
+test("같은 날 saveMemo는 하나만 만들고 createdAt을 지킨다", () => {
+  const book = clockedNotebook(fakeStorage());
+  const id1 = book.saveMemo("2026-11-30", { text: "처음" });
+  const id2 = book.saveMemo("2026-11-30", { text: "고친 글" });
+  const memos = book.listPages().filter((p) => p.type === "memo");
+  assert.equal(memos.length, 1);
+  assert.equal(id1, id2);
+  assert.equal(memos[0].createdAt, 1);
+  assert.equal(memos[0].text, "고친 글");
+  assert.equal(book.memoOfDay("2026-11-30").id, id1);
+  assert.equal(book.memoOfDay("2026-12-01"), null);
+});
+
+test("addMemoAsk는 같은 질문을 한 번만 남긴다", () => {
+  const book = clockedNotebook(fakeStorage());
+  book.addMemoAsk("2026-11-30", { query: "약을 안 드세요", found: [{ qaId: "a", q: "q", a: "a" }] });
+  book.addMemoAsk("2026-11-30", { query: " 약을 안 드세요 ", found: [{ qaId: "b", q: "q", a: "a" }] });
+  book.addMemoAsk("2026-11-30", { query: "등급은요", found: [] });
+  const memo = book.memoOfDay("2026-11-30");
+  assert.equal(memo.asked.length, 2);
+  assert.equal(memo.asked[0].found[0].qaId, "b");
+  assert.equal(memo.text, "");
+});
+
+test("메모가 가장 최근이어도 lastAnswers는 기록의 답", () => {
+  const book = clockedNotebook(fakeStorage());
+  book.savePage(page({ answers: { grade: "2" } }));
+  book.saveMemo("2026-11-30", { text: "메모" });
+  assert.deepEqual(book.lastAnswers(), { grade: "2" });
+});
+
+test("메모만 있으면 lastAnswers는 null", () => {
+  const book = clockedNotebook(fakeStorage());
+  book.saveMemo("2026-11-30", { text: "메모", answers: { grade: "1" } });
+  assert.equal(book.lastAnswers(), null);
+});
+
+test("저장소가 던지면 saveMemo와 addMemoAsk는 null", () => {
+  const book = clockedNotebook(throwingStorage());
+  assert.equal(book.saveMemo("2026-11-30", { text: "x" }), null);
+  assert.equal(book.addMemoAsk("2026-11-30", { query: "x", found: [] }), null);
+});
+
+test("저장된 메모의 asked가 목록이 아니어도 addMemoAsk는 멈추지 않는다", () => {
+  const storage = fakeStorage();
+  storage.setItem(KEY, JSON.stringify({ version: 1, pages: [{ type: "memo", day: "2026-11-30", text: "", asked: "깨진 값", id: "m", createdAt: 1 }] }));
+  const book = createNotebook(storage, () => 2);
+  assert.equal(book.addMemoAsk("2026-11-30", { query: "질문", found: [] }), "m");
+  assert.equal(book.memoOfDay("2026-11-30").asked.length, 1);
+});
+
+test("같은 질문을 다시 찾으면 가장 최근 것으로 맨 뒤에 둔다", () => {
+  const book = clockedNotebook(fakeStorage());
+  book.addMemoAsk("2026-11-30", { query: "가", found: [] });
+  book.addMemoAsk("2026-11-30", { query: "나", found: [] });
+  book.addMemoAsk("2026-11-30", { query: "가", found: [] });
+  assert.deepEqual(book.memoOfDay("2026-11-30").asked.map((a) => a.query), ["나", "가"]);
+});

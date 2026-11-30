@@ -1,0 +1,170 @@
+{
+  "note": "메모의 '궁금한 것 묻기' 낱말 맞추기 시험 질문(spec-daily-note). expect의 질문이 하나라도 3개 안에 나오면 맞음. 낱말 맞추기를 만든 뒤에는 고치지 않는다. 개발용 시험이며 실제 보호자가 답을 찾은 비율로 인용하지 않는다.",
+  "queries": [
+    {
+      "query": "엄마가 화장실에서 넘어지셨어요. 병원 가야 하나요?",
+      "expect": [
+        "S3-05-q1",
+        "S3-05-q3",
+        "S3-05-q4"
+      ],
+      "from": "docs/interviews (저장소에 있는 요약)"
+    },
+    {
+      "query": "넘어지신 뒤로 허리가 계속 아프다고 하세요",
+      "expect": [
+        "S3-05-q4"
+      ],
+      "from": "docs/interviews (저장소에 있는 요약)"
+    },
+    {
+      "query": "욕실에 미끄럼 방지 매트 까는 것도 지원되나요",
+      "expect": [
+        "S3-06-q2",
+        "S3-06-q4",
+        "faq-cost-3"
+      ],
+      "from": "주제 고르게 넣으려고 김영균이 더함"
+    },
+    {
+      "query": "보행보조기 같은 물건 싸게 살 수 있나요",
+      "expect": [
+        "faq-cost-3",
+        "S2-05-q1",
+        "S2-05-q3"
+      ],
+      "from": "주제 고르게 넣으려고 김영균이 더함"
+    },
+    {
+      "query": "큰 병원에서 소견서를 안 써 줘요",
+      "expect": [
+        "faq-grade-2",
+        "S1-08-q1",
+        "S2-07-q4"
+      ],
+      "from": "docs/2026-10-24-kakao-chat-painpoints.md"
+    },
+    {
+      "query": "아버지가 멀쩡히 걸으셔서 등급이 안 나왔어요",
+      "expect": [
+        "faq-grade-3",
+        "S1-06-q4",
+        "S2-01-q3"
+      ],
+      "from": "docs/2026-10-24-kakao-chat-painpoints.md"
+    },
+    {
+      "query": "상태가 더 나빠지셨는데 등급 다시 받으려면 어떻게 해요",
+      "expect": [
+        "S2-07-q1",
+        "S3-02-q2",
+        "faq-grade-3"
+      ],
+      "from": "docs/interviews (저장소에 있는 요약)"
+    },
+    {
+      "query": "요양원이랑 요양병원 차이가 뭐예요",
+      "expect": [
+        "faq-place-1",
+        "S4-02-q1"
+      ],
+      "from": "docs/interviews (저장소에 있는 요약)"
+    },
+    {
+      "query": "간병비가 한 달에 삼백만 원이에요. 줄일 방법 없나요",
+      "expect": [
+        "S3-08-q4"
+      ],
+      "from": "docs/interviews (저장소에 있는 요약)"
+    },
+    {
+      "query": "입원비가 감당이 안 돼요",
+      "expect": [
+        "faq-cost-2",
+        "S3-09-q2",
+        "S3-09-q3"
+      ],
+      "from": "docs/2026-10-24-kakao-chat-painpoints.md"
+    },
+    {
+      "query": "밤에 안 주무시고 소리를 지르세요",
+      "expect": [
+        "faq-health-3"
+      ],
+      "from": "docs/2026-10-24-kakao-chat-painpoints.md"
+    },
+    {
+      "query": "갑자기 헛소리를 하시고 사람을 못 알아보세요",
+      "expect": [
+        "faq-health-1",
+        "S3-10-q2"
+      ],
+      "from": "docs/interviews (저장소에 있는 요약)"
+    },
+    {
+      "query": "약을 자꾸 안 드시려고 해요",
+      "expect": [
+        "S1-04-q3",
+        "S1-04-q2"
+      ],
+      "from": "docs/interviews (저장소에 있는 요약)"
+    },
+    {
+      "query": "너무 지쳐서 하루만 쉬고 싶어요",
+      "expect": [
+        "faq-me-1",
+        "C-01-q2",
+        "S2-09-q2"
+      ],
+      "from": "docs/2026-10-24-kakao-chat-painpoints.md"
+    },
+    {
+      "query": "엄마한테 자꾸 짜증을 내게 돼요",
+      "expect": [
+        "C-01-q4",
+        "faq-me-2"
+      ],
+      "from": "docs/2026-10-24-kakao-chat-painpoints.md"
+    },
+    {
+      "query": "회사 다니면서 병원 모시고 가려면 연차밖에 없나요",
+      "expect": [
+        "S2-10-q2",
+        "S3-11-q2",
+        "S2-08-q2"
+      ],
+      "from": "docs/interviews (저장소에 있는 요약)"
+    },
+    {
+      "query": "형제들이랑 돈 문제로 자꾸 싸워요",
+      "expect": [
+        "S3-07-q3",
+        "S3-07-q2",
+        "S4-06-q2"
+      ],
+      "from": "docs/interviews (저장소에 있는 요약)"
+    },
+    {
+      "query": "주간보호랑 방문요양 중에 뭐가 나아요",
+      "expect": [
+        "S2-02-q1"
+      ],
+      "from": "주제 고르게 넣으려고 김영균이 더함"
+    },
+    {
+      "query": "요양보호사 선생님이 안 맞아요. 기관을 옮길 수 있나요",
+      "expect": [
+        "S2-11-q1"
+      ],
+      "from": "docs/interviews (저장소에 있는 요약)"
+    },
+    {
+      "query": "치매 검사는 어디서 받아요",
+      "expect": [
+        "S1-01-q1",
+        "S1-03-q2"
+      ],
+      "from": "주제 고르게 넣으려고 김영균이 더함"
+    }
+  ]
+}
