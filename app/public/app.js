@@ -483,7 +483,7 @@ function nav(hash, { replace = false } = {}) {
   else location.hash = hash;
 }
 
-// 모든 화면 아래: "즉시 도움이 필요할 때"와 글자 크기.
+// 모든 화면 아래: "위급할 때 연락처", 설문 링크(있을 때), 글자 크기.
 // 표지, 수첩 페이지, 응급 화면은 화면 안에 그 링크를 따로 두므로 help: false로 글자 크기만 남긴다.
 function footer({ help = true } = {}) {
   const size = el("button", { class: "text-button size-toggle", type: "button", "aria-pressed": String(prefs.large) }, prefs.large ? "글자 보통" : "글자 크게");
@@ -492,7 +492,9 @@ function footer({ help = true } = {}) {
     size.setAttribute("aria-pressed", String(on));
     size.textContent = on ? "글자 보통" : "글자 크게";
   });
-  return el("footer", { class: `site-footer${help ? "" : " size-only"}` }, help ? el("a", { class: "help-link", href: "#/emergency" }, "위급할 때 연락처") : null, size);
+  // 사용성 설문 주소가 있으면 모든 화면 아래에 둔다(spec-daily-note 배포 설정).
+  const survey = content?.surveyUrl ? el("a", { class: "text-link survey-link", href: content.surveyUrl, target: "_blank", rel: "noopener noreferrer" }, "써 보신 의견 남기기") : null;
+  return el("footer", { class: `site-footer${help ? "" : " size-only"}` }, help ? el("a", { class: "help-link", href: "#/emergency" }, "위급할 때 연락처") : null, survey, size);
 }
 
 // 새 화면을 그린 뒤 화면 낭독기가 새 제목부터 읽도록 제목에 초점을 옮긴다.
