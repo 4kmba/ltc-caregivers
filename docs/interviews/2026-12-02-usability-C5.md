@@ -30,7 +30,7 @@
 
 ## 2. 지표별 결과
 
-[사용성 인터뷰 가이드](../INTERVIEW_GUIDE_USABILITY_20MIN.md) 8절의 번호를 따랐습니다.
+[사용성 인터뷰 가이드](INTERVIEW_GUIDE_USABILITY_20MIN.md) 8절의 번호를 따랐습니다.
 
 | 번호 | 지표 | 결과 | 근거 |
 |---|---|---|---|
