@@ -3,6 +3,9 @@
 // 어머니가 넘어진 날 처음 수첩을 쓰고, 2주 뒤 다시 넘어져 입원하자 한 번 더 쓴다.
 // 기준 문서: docs/superpowers/specs/2026-12-07-demo-video-design.md
 //
+// 장면 안의 조작은 그 장면 내레이션이 말하는 화면을 보여 준다. 다음 화면으로 넘어가는 버튼은
+// 다음 장면의 첫 동작으로 둔다(녹화는 조작이 끝난 뒤 내레이션이 끝날 때까지 멈추므로).
+//
 // run(h)의 h는 record.mjs가 만드는 도구 모음이다.
 //   tap(text)       보이는 글자가 같은(또는 그 글자로 시작하는) 버튼·링크·보기를 누르고 잠깐 쉰다. "css=..."면 그 선택자
 //   type(text)      지금 커서가 있는 칸에 사람처럼 한 글자씩 친다
@@ -17,8 +20,7 @@ export const SCENES = [
     narration:
       "어젯밤 어머니가 화장실에서 넘어지셨어요. 진료는 받고 집에 오셨지만, 혼자 계실 낮 시간이 걱정입니다. 돌봄수첩을 엽니다.",
     async run(h) {
-      await h.pause(2500);
-      await h.tap("우리 상황에 맞는 제안 받기");
+      await h.pause(3000);
     },
   },
   {
@@ -27,6 +29,8 @@ export const SCENES = [
     narration:
       "지금 일어난 일을 고르고, 등급과 지금 받는 돌봄, 가족 여건을 차례로 답합니다. 대부분 한 번씩 누르면 끝나고, 이름이나 연락처는 묻지 않아요. 마지막으로 가장 걱정되는 일을 한 줄 적습니다.",
     async run(h) {
+      await h.tap("우리 상황에 맞는 제안 받기");
+      await h.pause(1000);
       await h.tap("갑자기 넘어지셨어요");
       await h.tap("3등급");
       await h.tap("방문요양");
@@ -62,7 +66,6 @@ export const SCENES = [
       await h.pause(3000);
       await h.scrollTo("이 방법으로 제안 받기");
       await h.pause(1500);
-      await h.tap("이 방법으로 제안 받기");
     },
   },
   {
@@ -71,6 +74,7 @@ export const SCENES = [
     narration:
       "방법을 고르면 오늘 날짜로 기록이 생깁니다. 가장 먼저 살펴볼 제안과 그 이유, 전화할 곳과 근거 자료가 함께 나와요. 제안을 다 하지 않아도 괜찮아요. 필요한 것부터 하나씩 살펴보면 됩니다.",
     async run(h) {
+      await h.tap("이 방법으로 제안 받기");
       await h.waitFor("가장 먼저 살펴볼 제안", 30000);
       await h.pause(3500);
       await h.tap("연락처와 근거 보기");
