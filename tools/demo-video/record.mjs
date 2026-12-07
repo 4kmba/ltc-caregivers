@@ -1,0 +1,208 @@
+// 장면 목록대로 돌봄수첩을 눌러 가며 휴대폰 화면을 녹화한다.
+// 장면마다 내레이션 길이(out/durations.json)만큼 멈춰서, 합성할 때 음성과 화면이 맞는다.
+//
+//   node record.mjs            (먼저 녹화용 서버를 켠다: launch.json의 dolbom-demo, 포트 8790)
+//   BASE_URL=http://localhost:8790 node record.mjs
+//
+// 결과: out/raw.mp4 (780×1688, 30fps), out/timeline.json = [{ id, startMs, endMs }] (영상 시작 기준)
+// 매번 새 브라우저 컨텍스트로 시작하므로 지난 녹화의 기록이 남지 않는다.
+// Playwright의 recordVideo는 2배 해상도를 담지 못해(CSS 크기로만 찍힘), 브라우저가 화면이 바뀔 때마다
+// 보내 주는 프레임(CDP Page.startScreencast)을 받아 ffmpeg로 이어 붙인다.
+
+import { chromium } from "playwright";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const TAP_REST_MS = 600;
+const SCROLL_MS = 900;
+
+// 장면 하나의 길이: 조작이 끝나는 시간과, 내레이션이 끝나고 0.4초 쉬는 시간 중 긴 쪽.
+export function holdMs(actionMs, narrationMs) {
+  return Math.max(actionMs, narrationMs + 400);
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// 받은 프레임(시각 순서)으로 ffmpeg concat 목록을 만든다. 프레임마다 다음 프레임까지 보인다.
+// frames: [{ file, t /* 초, 영상 시작 기준 */ }], endT: 마지막 프레임이 보일 끝 시각(초)
+export function concatList(frames, endT) {
+  const lines = ["ffconcat version 1.0"];
+  frames.forEach((f, i) => {
+    const next = i + 1 < frames.length ? frames[i + 1].t : endT;
+    lines.push(`file '${f.file}'`, `duration ${Math.max(0.001, next - f.t).toFixed(3)}`);
+  });
+  // concat은 마지막 항목의 duration을 무시하므로 마지막 프레임을 한 번 더 적는다.
+  if (frames.length) lines.push(`file '${frames.at(-1).file}'`);
+  return lines.join("\n") + "\n";
+}
+
+// 화면에서 글자로 요소를 찾아 표시해 두는 함수. 브라우저 안에서 실행된다.
+// 버튼·링크·보기 중 보이는 것에서, 글자가 같은 것을 먼저, 없으면 그 글자로 시작하는 것을 고른다.
+function markByText([text, mark]) {
+  const sel = "button, a, label, summary, [role=radio], [role=checkbox], [aria-pressed], [aria-checked]";
+  const visible = [...document.querySelectorAll(sel)].filter((e) => e.offsetParent !== null || e.getClientRects().length);
+  const norm = (e) => e.textContent.replace(/\s+/g, " ").trim();
+  const el = visible.find((e) => norm(e) === text) ?? visible.find((e) => norm(e).startsWith(text));
+  if (!el) return false;
+  el.setAttribute(mark, "");
+  return true;
+}
+
+// 글자가 들어 있는 가장 안쪽 요소를 표시한다(스크롤 목표).
+function markContaining([text, mark]) {
+  const all = [...document.querySelectorAll("main *")].filter((e) => e.textContent.includes(text) && e.getClientRects().length);
+  const el = all.find((e) => ![...e.children].some((c) => c.textContent.includes(text))) ?? all.at(-1);
+  if (!el) return false;
+  el.setAttribute(mark, "");
+  return true;
+}
+
+function makeHelpers(page) {
+  const MARK = "data-demo-target";
+  const target = page.locator(`[${MARK}]`).first();
+  const clearMark = () => page.evaluate((m) => document.querySelectorAll(`[${m}]`).forEach((e) => e.removeAttribute(m)), MARK);
+
+  async function smoothIntoView() {
+    const inView = await target.evaluate((e) => {
+      const r = e.getBoundingClientRect();
+      return r.top >= 60 && r.bottom <= innerHeight - 110;
+    });
+    if (!inView) {
+      await target.evaluate((e) => e.scrollIntoView({ behavior: "smooth", block: "center" }));
+      await sleep(SCROLL_MS);
+    }
+  }
+
+  // 누른 자리에 잠깐 동그라미를 띄워, 영상에서 어디를 눌렀는지 보이게 한다.
+  async function ripple() {
+    const box = await target.boundingBox();
+    if (!box) return;
+    await page.evaluate(({ x, y }) => {
+      const d = document.createElement("div");
+      d.style.cssText = `position:fixed;left:${x - 22}px;top:${y - 22}px;width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.18);border:2px solid rgba(0,0,0,.35);pointer-events:none;z-index:99999;transition:transform .45s ease-out,opacity .45s ease-out;`;
+      document.body.appendChild(d);
+      requestAnimationFrame(() => {
+        d.style.transform = "scale(1.6)";
+        d.style.opacity = "0";
+      });
+      setTimeout(() => d.remove(), 500);
+    }, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  }
+
+  return {
+    async tap(text) {
+      await clearMark();
+      if (text.startsWith("css=")) {
+        await page.evaluate(([s, m]) => document.querySelector(s)?.setAttribute(m, ""), [text.slice(4), MARK]);
+      } else {
+        const ok = await page.evaluate(markByText, [text, MARK]);
+        if (!ok) throw new Error(`"${text}"를 화면에서 찾지 못했어요 (${page.url()})`);
+      }
+      await smoothIntoView();
+      await ripple();
+      await target.click();
+      await sleep(TAP_REST_MS);
+    },
+    async type(text) {
+      await page.keyboard.type(text, { delay: 90 });
+    },
+    pause: (ms) => sleep(ms),
+    async scrollTo(text) {
+      await clearMark();
+      const ok = await page.evaluate(markContaining, [text, MARK]);
+      if (!ok) throw new Error(`"${text}"까지 내리지 못했어요 (${page.url()})`);
+      await target.evaluate((e) => e.scrollIntoView({ behavior: "smooth", block: "center" }));
+      await sleep(SCROLL_MS);
+    },
+    async waitFor(text, ms = 15000) {
+      await page.waitForFunction((t) => document.body.innerText.includes(t), text, { timeout: ms });
+      await sleep(300);
+    },
+  };
+}
+
+async function main() {
+  const here = fileURLToPath(new URL(".", import.meta.url));
+  const outDir = join(here, "out");
+  const baseUrl = process.env.BASE_URL ?? "http://localhost:8790";
+  const { SCENES } = await import("./scenes.mjs");
+
+  let durations;
+  try {
+    durations = JSON.parse(await readFile(join(outDir, "durations.json"), "utf-8"));
+  } catch {
+    throw new Error("out/durations.json이 없어요. 먼저 node tts.mjs를 실행해 주세요.");
+  }
+  try {
+    await fetch(baseUrl);
+  } catch {
+    throw new Error(`${baseUrl}에 연결하지 못했어요. 녹화용 서버(dolbom-demo)를 먼저 켜 주세요.`);
+  }
+
+  const frameDir = join(outDir, "frames");
+  await rm(frameDir, { recursive: true, force: true });
+  await mkdir(frameDir, { recursive: true });
+
+  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: "ko-KR" });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseUrl });
+  const page = await context.newPage();
+  await page.goto(baseUrl, { waitUntil: "networkidle" });
+  await page.waitForSelector("text=우리 상황에 맞는 제안 받기");
+
+  // 프레임 시각(metadata.timestamp)은 벽시계 초라, 장면 시작 시각도 같은 시계(Date.now)로 잰다.
+  const cdp = await context.newCDPSession(page);
+  const frames = [];
+  let firstTs = null;
+  const writes = [];
+  cdp.on("Page.screencastFrame", ({ data, metadata, sessionId }) => {
+    cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+    const ts = metadata.timestamp ?? Date.now() / 1000;
+    if (firstTs === null) firstTs = ts;
+    const file = `${String(frames.length).padStart(6, "0")}.jpg`;
+    frames.push({ file, t: ts - firstTs });
+    writes.push(writeFile(join(frameDir, file), Buffer.from(data, "base64")));
+  });
+  await cdp.send("Page.startScreencast", { format: "jpeg", quality: 92, maxWidth: 780, maxHeight: 1688, everyNthFrame: 1 });
+  // 첫 프레임이 올 때까지 기다린다(첫 화면이 그대로면 프레임이 하나만 온다).
+  while (firstTs === null) await sleep(50);
+  const t0 = firstTs * 1000;
+
+  const h = makeHelpers(page);
+  const timeline = [];
+  try {
+    for (const scene of SCENES) {
+      const start = Date.now();
+      await scene.run(h);
+      const want = holdMs(Date.now() - start, durations[scene.id] ?? 0);
+      await sleep(Math.max(0, start + want - Date.now()));
+      timeline.push({ id: scene.id, startMs: Math.round(start - t0), endMs: Math.round(Date.now() - t0) });
+      console.log(`${scene.id}: ${((Date.now() - start) / 1000).toFixed(1)}초`);
+    }
+  } finally {
+    await cdp.send("Page.stopScreencast").catch(() => {});
+    await context.close();
+    await browser.close();
+    await Promise.all(writes);
+  }
+  const endT = timeline.at(-1).endMs / 1000;
+  await writeFile(join(frameDir, "list.ffconcat"), concatList(frames, endT), "utf-8");
+  await promisify(execFile)("ffmpeg", [
+    "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", join(frameDir, "list.ffconcat"),
+    "-vf", "fps=30,scale=780:1688:flags=lanczos,format=yuv420p", "-c:v", "libx264", "-crf", "14", "-preset", "medium",
+    join(outDir, "raw.mp4"),
+  ]);
+  await writeFile(join(outDir, "timeline.json"), JSON.stringify(timeline, null, 2), "utf-8");
+  const total = timeline.at(-1).endMs - timeline[0].startMs;
+  console.log(`녹화 ${(total / 1000).toFixed(1)}초, 프레임 ${frames.length}장 → out/raw.mp4, out/timeline.json`);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch((e) => {
+    console.error(e.message);
+    process.exit(1);
+  });
+}
