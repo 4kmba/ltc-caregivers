@@ -1,6 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SCENES } from "../scenes.mjs";
+import { SCENES, narrationLines } from "../scenes.mjs";
+
+// run(h)이 부른 도구를 순서대로 적는 가짜 도구 모음
+async function callsOf(scene) {
+  const calls = [];
+  const h = new Proxy({}, { get: (_, name) => async (arg) => calls.push(`${String(name)}:${arg ?? ""}`) });
+  await scene.run(h);
+  return calls;
+}
 
 test("장면은 시나리오 순서대로 일곱 개", () => {
   assert.deepEqual(
@@ -9,31 +17,47 @@ test("장면은 시나리오 순서대로 일곱 개", () => {
   );
 });
 
-test("모든 장면에 자막, 원고, 조작이 있다", () => {
+test("모든 장면에 자막, 문장 목록, 조작이 있다", () => {
   for (const s of SCENES) {
     assert.ok(s.caption.trim(), `${s.id} 자막이 비어 있음`);
-    assert.ok(s.narration.trim(), `${s.id} 원고가 비어 있음`);
+    assert.ok(s.lines.length && s.lines.every((l) => l.trim()), `${s.id} 문장이 비어 있음`);
     assert.equal(typeof s.run, "function", `${s.id} 조작이 함수가 아님`);
   }
 });
 
-test("원고 전체는 500자 이상 800자 이하", () => {
-  const total = SCENES.reduce((n, s) => n + s.narration.length, 0);
+test("원고 전체는 500자 이상 800자 이하이고, 한 문장은 자막으로 읽을 만큼 짧다", () => {
+  const all = SCENES.flatMap((s) => s.lines);
+  const total = all.reduce((n, l) => n + l.length, 0);
   assert.ok(total >= 500 && total <= 800, `원고 ${total}자`);
+  for (const l of all) assert.ok(l.length <= 60, `너무 긴 문장: ${l}`);
+});
+
+test("장면마다 모든 문장을 원고 순서대로 한 번씩 말한다", async () => {
+  for (const s of SCENES) {
+    const said = (await callsOf(s)).filter((c) => c.startsWith("say:")).map((c) => c.slice(4));
+    assert.deepEqual(said, s.lines, s.id);
+  }
+});
+
+test("음성 파일 목록은 장면-번호 이름으로 문장을 이어 붙인다", () => {
+  const lines = narrationLines([{ id: "a", lines: ["하나", "둘"] }, { id: "b", lines: ["셋"] }]);
+  assert.deepEqual(lines, [
+    { id: "a-0", narration: "하나", scene: "a" },
+    { id: "a-1", narration: "둘", scene: "a" },
+    { id: "b-0", narration: "셋", scene: "b" },
+  ]);
 });
 
 test("다른 상황 사이에서는 나오지 않는 '지난번에 없던 제안'을 원고에 쓰지 않는다", () => {
-  for (const s of SCENES) assert.ok(!s.narration.includes("지난번에 없던 제안"), s.id);
+  for (const s of SCENES) for (const l of s.lines) assert.ok(!l.includes("지난번에 없던 제안"), s.id);
 });
 
-test("기록 화면 장면은 AI 대체 문구가 없는지 확인한 뒤 내레이션을 시작한다", async () => {
+test("기록 화면 장면은 AI 답을 기다리고 대체 문구가 없는지 확인한 뒤에 결과를 설명한다", async () => {
   for (const id of ["record", "new-record"]) {
-    const calls = [];
-    const h = new Proxy({}, { get: (_, name) => async (arg) => calls.push(`${String(name)}:${arg ?? ""}`) });
-    await SCENES.find((s) => s.id === id).run(h);
+    const calls = await callsOf(SCENES.find((s) => s.id === id));
     const wait = calls.indexOf("waitFor:가장 먼저 살펴볼 제안");
     const check = calls.indexOf("assertAbsent:AI 연결이 되지 않아");
-    const narrate = calls.indexOf("narrate:");
-    assert.ok(wait >= 0 && wait < check && check < narrate, `${id}: ${calls.join(" ")}`);
+    const saysAfterWait = calls.slice(wait + 1).findIndex((c) => c.startsWith("say:")) + wait + 1;
+    assert.ok(wait >= 0 && wait < check && check < saysAfterWait, `${id}: ${calls.join(" ")}`);
   }
 });

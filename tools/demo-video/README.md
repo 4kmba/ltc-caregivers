@@ -33,13 +33,13 @@ cd tools/demo-video && npm run all
 
 | 명령 | 하는 일 | 결과 |
 |---|---|---|
-| `npm run tts` | 장면별 내레이션을 Typecast로 합성하고 길이를 잼. 같은 원고는 다시 합성하지 않음 | `out/audio/*.mp3`, `out/durations.json` |
-| `npm run record` | 장면대로 앱을 눌러 가며 휴대폰 화면(780×1688)을 녹화. 장면마다 내레이션 길이만큼 멈춤 | `out/raw.mp4`, `out/timeline.json` |
-| `npm run compose` | 1920×1080 화면에 휴대폰 화면, 장면 자막, 음성을 합침 | `out/demo.mp4` |
+| `npm run tts` | 내레이션을 문장마다 Typecast로 합성하고 길이를 잼. 같은 문장은 다시 합성하지 않음 | `out/audio/*.mp3`, `out/durations.json` |
+| `npm run record` | 장면대로 앱을 눌러 가며 휴대폰 화면(780×1688)을 녹화. `h.say`를 부른 순간을 그 문장의 시작으로 적고, 앞 문장이 끝날 때까지 다음 문장을 미룸 | `out/raw.mp4`, `out/timeline.json` |
+| `npm run compose` | 1920×1080 화면에 휴대폰 화면, 장면 제목, 지금 말하는 문장 자막, 음성을 합침 | `out/demo.mp4` |
 
 ## 고치는 곳
 
-- 장면 순서, 화면 조작, 자막, 내레이션 원고: `scenes.mjs`. 원고를 고치면 그 장면 음성만 다시 만듭니다.
+- 장면 순서, 화면 조작, 장면 제목, 내레이션 문장: `scenes.mjs`. 문장은 `lines`에 적고, `run` 안에서 그 문장이 설명하는 조작 바로 앞에 `h.say("문장")`를 둡니다. 문장을 고치면 그 문장 음성만 다시 만듭니다.
 - 목소리와 말투: `tts.mjs`의 `DEFAULT_VOICE_ID`, `MODEL`, `requestFor`
 - 화면 배치와 색: `compose.mjs` 위쪽 `COLOR`, `PHONE`
 

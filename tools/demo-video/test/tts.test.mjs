@@ -10,8 +10,9 @@ const scenes = [
   { id: "b", narration: "나".repeat(50) },
 ];
 
-test("음성이 없을 때 장면 길이는 글자당 200ms, 최소 3초", () => {
-  assert.equal(fallbackMs("가".repeat(10)), 3000);
+test("음성이 없을 때 문장 길이는 글자당 200ms, 최소 1.5초", () => {
+  assert.equal(fallbackMs("가".repeat(5)), 1500);
+  assert.equal(fallbackMs("가".repeat(10)), 2000);
   assert.equal(fallbackMs("가".repeat(50)), 10000);
 });
 
@@ -25,7 +26,7 @@ test("키가 없으면 API를 부르지 않고 예상 길이를 돌려준다", a
   const outDir = await mkdtemp(join(tmpdir(), "tts-"));
   const got = await synthesizeAll(scenes, { apiKey: "", voiceId: "v", outDir, fetchImpl: async () => (calls++, null) });
   assert.equal(calls, 0);
-  assert.deepEqual(got, { a: 3000, b: 10000 });
+  assert.deepEqual(got, { a: 2000, b: 10000 });
 });
 
 test("같은 원고는 두 번째 실행에서 다시 합성하지 않는다", async () => {

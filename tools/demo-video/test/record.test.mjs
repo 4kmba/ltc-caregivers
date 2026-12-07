@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { concatList } from "../record.mjs";
+import { concatList, scheduleSay } from "../record.mjs";
 
 test("프레임 목록은 다음 프레임까지의 시간을 duration으로 쓰고 마지막 프레임을 한 번 더 적는다", () => {
   const out = concatList([{ file: "000000.jpg", t: 0 }, { file: "000001.jpg", t: 1.5 }], 4);
@@ -10,11 +10,11 @@ test("프레임 목록은 다음 프레임까지의 시간을 duration으로 쓰
   );
 });
 
-import { holdUntil } from "../record.mjs";
-
-test("내레이션 시작 표시가 있으면 그때부터 내레이션+1.2초를 채운다", () => {
-  // 장면 시작 0, AI를 기다려 8초에 내레이션 시작, 조작은 10초에 끝, 내레이션 5초
-  assert.equal(holdUntil({ startMs: 0, narrateMs: 8000, actionEndMs: 10000 }, 5000), 14200);
-  // 표시가 없으면 장면 시작부터
-  assert.equal(holdUntil({ startMs: 0, narrateMs: null, actionEndMs: 2000 }, 3000), 4200);
+test("문장은 앞 문장이 끝나고 잠깐 쉰 뒤에 시작하고, 앞 문장이 이미 끝났으면 바로 시작한다", () => {
+  // 앞 문장이 5초에 끝나는데 3초에 다음 문장을 부르면 5.35초까지 기다린다
+  assert.deepEqual(scheduleSay(3000, 5000, 2000), { startMs: 5350, endMs: 7350 });
+  // 앞 문장이 이미 끝났으면 지금 시작
+  assert.deepEqual(scheduleSay(9000, 5000, 2000), { startMs: 9000, endMs: 11000 });
+  // 첫 문장
+  assert.deepEqual(scheduleSay(100, null, 1000), { startMs: 100, endMs: 1100 });
 });

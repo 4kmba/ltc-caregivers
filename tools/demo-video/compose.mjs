@@ -1,9 +1,9 @@
-// 녹화한 휴대폰 화면, 장면 자막, 내레이션 음성을 1920×1080 영상 하나로 합친다.
+// 녹화한 휴대폰 화면, 장면 제목과 문장 자막, 내레이션 음성을 1920×1080 영상 하나로 합친다.
 //
 //   node compose.mjs   → out/demo.mp4
 //
-// 읽는 것: out/raw.mp4, out/timeline.json, out/audio/<장면>.mp3(있는 것만), scenes.mjs의 caption
-// 화면: 바탕색 위 왼쪽 3/10 지점에 모서리가 둥근 휴대폰 화면, 오른쪽에 장면 번호와 자막.
+// 읽는 것: out/raw.mp4, out/timeline.json, out/audio/<문장 id>.mp3(있는 것만), scenes.mjs의 caption
+// 화면: 바탕색 위 왼쪽 3/10 지점에 모서리가 둥근 휴대폰 화면, 오른쪽에 장면 번호와 제목, 그 아래 지금 말하는 문장.
 // 색은 발표 디자인 시스템(docs/design-system.md)을 따른다.
 
 import { execFile } from "node:child_process";
@@ -11,6 +11,7 @@ import { promisify } from "node:util";
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { concatList } from "./record.mjs";
 
 const run = promisify(execFile);
 
@@ -19,23 +20,36 @@ const PHONE = { w: 462, h: 1000, x: 345, y: 40, r: 36 };
 const BEZEL = { pad: 12, r: 48 };
 const TEXT_X = 900;
 
-// 첫 장면 시작을 0으로 옮긴다(녹화 앞의 빈 화면을 잘라 낸다).
-export function shiftTimeline(timeline) {
-  const base = timeline[0]?.startMs ?? 0;
-  return timeline.map((s) => ({
-    id: s.id,
-    startMs: s.startMs - base,
-    endMs: s.endMs - base,
-    narrateMs: s.narrateMs == null ? null : s.narrateMs - base,
-  }));
+// 첫 장면 시작을 0으로 옮긴다(녹화 앞의 빈 화면을 잘라 낸다). 장면과 문장 시각을 함께 옮긴다.
+export function shiftTimeline({ scenes, lines }) {
+  const base = scenes[0]?.startMs ?? 0;
+  const move = (x) => ({ ...x, startMs: x.startMs - base, endMs: x.endMs - base });
+  return { scenes: scenes.map(move), lines: lines.map(move) };
 }
 
-// 장면별 음성을 얹을 시각: 내레이션 시작 표시가 있으면 그때, 없으면 장면 시작.
-export function audioStarts(timeline) {
-  return Object.fromEntries(timeline.map((s) => [s.id, s.narrateMs ?? s.startMs]));
+// 문장이 끝난 뒤 자막을 남겨 두는 시간. 다음 문장이 이 안에 오면 자막이 끊기지 않고 바로 바뀐다.
+const SUB_HOLD_MS = 1500;
+
+// 오른쪽 글자 영역이 언제 어떤 그림으로 바뀌는지. key는 "scene:<장면>"(제목만) 또는 "line:<문장>"(제목+문장).
+export function panelStates({ scenes, lines }) {
+  const states = [];
+  const push = (key, startMs) => {
+    if (states.at(-1)?.key !== key) states.push({ key, startMs });
+  };
+  for (const sc of scenes) {
+    const own = lines.filter((l) => l.scene === sc.id);
+    if (!own.length || own[0].startMs > sc.startMs) push(`scene:${sc.id}`, sc.startMs);
+    own.forEach((l, k) => {
+      push(`line:${l.id}`, l.startMs);
+      const clearAt = l.endMs + SUB_HOLD_MS;
+      const next = own[k + 1];
+      if ((!next || next.startMs > clearAt) && clearAt < sc.endMs) push(`scene:${sc.id}`, clearAt);
+    });
+  }
+  return states;
 }
 
-// 음성 입력(entries: { index: ffmpeg 입력 번호, startMs })을 장면 시작 시각만큼 늦춰 하나로 섞는다.
+// 음성 입력(entries: { index: ffmpeg 입력 번호, startMs })을 문장 시작 시각만큼 늦춰 하나로 섞는다.
 export function audioFilter(entries) {
   if (!entries.length) return "";
   const delayed = entries.map((e, k) => `[${e.index}:a]adelay=${e.startMs}|${e.startMs}[a${k}]`);
@@ -45,42 +59,46 @@ export function audioFilter(entries) {
 
 const sec = (ms) => (ms / 1000).toFixed(3);
 
-// 장면별 자막 그림(입력 번호 inputOf[id])을 그 장면 시간에만 얹는다. 마지막 출력 이름은 [vout].
-// 이 컴퓨터의 ffmpeg에는 글자를 그리는 drawtext가 없어서, 자막은 브라우저로 그린 PNG를 쓴다.
-export function captionFilter(timeline, inputOf, baseLabel) {
-  return timeline
-    .map((s, i) => {
-      const from = i === 0 ? baseLabel : `c${i - 1}`;
-      const to = i === timeline.length - 1 ? "vout" : `c${i}`;
-      return `[${from}][${inputOf[s.id]}:v]overlay=0:0:enable='between(t\\,${sec(s.startMs)}\\,${sec(s.endMs)})'[${to}]`;
-    })
-    .join(";");
-}
-
-// 장면 자막 그림(1920×1080, 투명 바탕)을 브라우저로 그린다. 글꼴은 앱과 같은 Pretendard.
-async function renderCaptions(scenes, dir) {
+// 오른쪽 글자 영역 그림(1920×1080, 투명 바탕)을 브라우저로 그린다. 글꼴은 앱과 같은 Pretendard.
+// 장면마다 제목만 있는 그림 하나와, 문장마다 제목 아래 그 문장을 넣은 그림을 하나씩 만든다.
+// 제목 위치는 문장이 있든 없든 같아서, 문장이 바뀌어도 제목은 움직이지 않는다.
+async function renderPanels(scenes, dir) {
   const { chromium } = await import("playwright");
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   const files = {};
   const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
   const hex = (c) => `#${c.slice(2)}`;
-  for (const [i, s] of scenes.entries()) {
+  const draw = async (i, s, line, file) => {
     await page.setContent(`<!doctype html><html><head><style>
       html,body{margin:0;background:transparent;font-family:"Pretendard","Pretendard Variable","Apple SD Gothic Neo",sans-serif;}
       .box{position:absolute;left:${TEXT_X}px;top:0;width:${1920 - TEXT_X - 120}px;height:1080px;}
       .brand{position:absolute;top:96px;font-size:34px;font-weight:600;color:${hex(COLOR.pencil)};letter-spacing:-0.3px}
-      .bar{position:absolute;top:392px;width:88px;height:10px;background:${hex(COLOR.yellow)};border-radius:5px}
-      .num{position:absolute;top:428px;font-size:34px;font-weight:600;color:${hex(COLOR.pencil)};font-variant-numeric:tabular-nums}
-      .cap{position:absolute;top:486px;font-size:80px;line-height:1.25;font-weight:800;color:${hex(COLOR.ink)};letter-spacing:-1.6px;word-break:keep-all}
+      .main{position:absolute;top:250px;left:0;right:0}
+      .bar{width:88px;height:10px;background:${hex(COLOR.yellow)};border-radius:5px}
+      .num{margin-top:26px;font-size:32px;font-weight:600;color:${hex(COLOR.pencil)};font-variant-numeric:tabular-nums}
+      .cap{margin-top:14px;font-size:68px;line-height:1.22;font-weight:800;color:${hex(COLOR.ink)};letter-spacing:-1.4px;word-break:keep-all}
+      .sub{margin-top:64px;padding:30px 36px;background:#FFFFFF;border-left:10px solid ${hex(COLOR.yellow)};border-radius:14px;
+        font-size:46px;line-height:1.5;font-weight:600;color:${hex(COLOR.ink)};letter-spacing:-0.6px;word-break:keep-all}
     </style></head><body><div class="box">
-      <div class="brand">돌봄수첩</div><div class="bar"></div>
-      <div class="num">${String(i + 1).padStart(2, "0")} / ${String(scenes.length).padStart(2, "0")}</div>
-      <div class="cap">${esc(s.caption)}</div>
+      <div class="brand">돌봄수첩</div>
+      <div class="main"><div class="bar"></div>
+        <div class="num">${String(i + 1).padStart(2, "0")} / ${String(scenes.length).padStart(2, "0")}</div>
+        <div class="cap">${esc(s.caption)}</div>
+        ${line ? `<div class="sub">${esc(line)}</div>` : ""}
+      </div>
     </div></body></html>`);
     await page.evaluate(() => document.fonts.ready);
-    files[s.id] = join(dir, `caption-${s.id}.png`);
-    await page.screenshot({ path: files[s.id], omitBackground: true });
+    await page.screenshot({ path: file, omitBackground: true });
+  };
+  for (const [i, s] of scenes.entries()) {
+    files[`scene:${s.id}`] = join(dir, `panel-${s.id}.png`);
+    await draw(i, s, null, files[`scene:${s.id}`]);
+    for (const [k, line] of s.lines.entries()) {
+      const id = `${s.id}-${k}`;
+      files[`line:${id}`] = join(dir, `panel-${id}.png`);
+      await draw(i, s, line, files[`line:${id}`]);
+    }
   }
   await browser.close();
   return files;
@@ -106,9 +124,10 @@ async function main() {
   const out = join(here, "out");
   const { SCENES } = await import("./scenes.mjs");
   const raw = JSON.parse(await readFile(join(out, "timeline.json"), "utf-8"));
-  const offsetMs = raw[0].startMs;
+  if (!raw.scenes) throw new Error("out/timeline.json이 예전 형식이에요. node record.mjs로 다시 녹화해 주세요.");
+  const offsetMs = raw.scenes[0].startMs;
   const timeline = shiftTimeline(raw);
-  const totalMs = timeline.at(-1).endMs;
+  const totalMs = timeline.scenes.at(-1).endMs;
 
   const work = join(out, "compose");
   await mkdir(work, { recursive: true });
@@ -117,20 +136,20 @@ async function main() {
   await roundedPng(mask, PHONE.w, PHONE.h, PHONE.r, false);
   await roundedPng(bezel, PHONE.w + BEZEL.pad * 2, PHONE.h + BEZEL.pad * 2, BEZEL.r, true);
 
-  const captionPngs = await renderCaptions(SCENES, work);
+  // 글자 영역은 그림을 시각대로 이어 붙인 영상 하나로 만들어 한 번만 얹는다.
+  const panels = await renderPanels(SCENES, work);
+  const states = panelStates(timeline);
+  const panelList = join(work, "panels.ffconcat");
+  await writeFile(panelList, concatList(states.map((st) => ({ file: panels[st.key], t: st.startMs / 1000 })), totalMs / 1000), "utf-8");
 
   const args = ["-v", "error", "-y", "-ss", sec(offsetMs), "-t", sec(totalMs), "-i", join(out, "raw.mp4"), "-loop", "1", "-i", mask, "-loop", "1", "-i", bezel];
-  const inputOf = {};
-  for (const s of timeline) {
-    inputOf[s.id] = 3 + Object.keys(inputOf).length;
-    args.push("-loop", "1", "-i", captionPngs[s.id]);
-  }
-  let next = 3 + timeline.length;
+  args.push("-f", "concat", "-safe", "0", "-i", panelList);
+  let next = 4;
   const audio = [];
-  for (const s of timeline) {
-    const file = join(out, "audio", `${s.id}.mp3`);
+  for (const l of timeline.lines) {
+    const file = join(out, "audio", `${l.id}.mp3`);
     if (await exists(file)) {
-      audio.push({ index: next++, startMs: audioStarts(timeline)[s.id] });
+      audio.push({ index: next++, startMs: l.startMs });
       args.push("-i", file);
     }
   }
@@ -142,7 +161,8 @@ async function main() {
     `[p0][m]alphamerge[p]`,
     `[bg][2:v]overlay=${PHONE.x - BEZEL.pad}:${PHONE.y - BEZEL.pad}:shortest=1[b1]`,
     `[b1][p]overlay=${PHONE.x}:${PHONE.y}:eof_action=repeat[b2]`,
-    captionFilter(timeline, inputOf, "b2"),
+    `[3:v]fps=30,format=rgba[txt]`,
+    `[b2][txt]overlay=0:0:eof_action=repeat[vout]`,
   ].join(";");
   const audioPart = audioFilter(audio);
   const script = join(work, "filter.txt");
@@ -151,7 +171,7 @@ async function main() {
   args.push("-filter_complex_script", script, "-map", "[vout]", "-map", audioPart ? "[aout]" : `${next}:a`);
   args.push("-t", T, "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-r", "30", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", join(out, "demo.mp4"));
   await run("ffmpeg", args, { maxBuffer: 1 << 24 });
-  console.log(`영상 ${(totalMs / 1000).toFixed(1)}초, 음성 ${audio.length}개 → out/demo.mp4`);
+  console.log(`영상 ${(totalMs / 1000).toFixed(1)}초, 음성 ${audio.length}개, 자막 전환 ${states.length}번 → out/demo.mp4`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

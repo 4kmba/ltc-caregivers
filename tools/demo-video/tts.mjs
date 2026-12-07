@@ -1,11 +1,12 @@
-// 장면별 내레이션 음성을 Typecast로 만들고, 장면마다 음성 길이(ms)를 out/durations.json에 쓴다.
-// 녹화(record.mjs)는 이 길이만큼 장면을 멈추고, 합성(compose.mjs)은 음성 파일을 장면 시작 시각에 얹는다.
+// 내레이션 문장마다 Typecast로 음성을 만들고, 문장별 음성 길이(ms)를 out/durations.json에 쓴다.
+// 녹화(record.mjs)는 이 길이로 다음 문장을 언제 말할지 정하고, 합성(compose.mjs)은 음성을 문장 시작 시각에 얹는다.
+// 문장 id는 "<장면>-<문장 번호>"(scenes.mjs의 narrationLines)이고 음성 파일은 out/audio/<문장 id>.mp3다.
 //
 //   node tts.mjs
 //
 // 키는 tools/demo-video/.env의 TYPECAST_API_KEY에서 읽는다(커밋하지 않음). 목소리는 TYPECAST_VOICE_ID로 바꿀 수 있다.
 // 키가 없으면 음성 없이 글자 수로 계산한 예상 길이만 쓴다.
-// 같은 원고는 다시 합성하지 않는다(out/audio/<장면>.<원고 해시>.mp3가 있으면 건너뜀).
+// 같은 문장은 다시 합성하지 않는다(out/audio/<문장 id>.<해시>.mp3가 있으면 건너뜀).
 // API 문서: https://typecast.ai/docs/llms.txt
 
 import { createHash } from "node:crypto";
@@ -29,18 +30,18 @@ export function textHash(text) {
 }
 
 // 캐시 이름에 쓰는 값: 원고와 목소리, 모델, 출력 설정이 같으면 같은 음성이다.
-// 앞뒤 장면 원고(억양 맥락)는 넣지 않는다. 고친 장면만 다시 합성하려는 것이다.
+// 앞뒤 문장(억양 맥락)은 넣지 않는다. 고친 문장만 다시 합성하려는 것이다.
 function cacheKey(request) {
   const { prompt, ...rest } = JSON.parse(request.init.body);
   return textHash(JSON.stringify(rest));
 }
 
-// 음성이 없을 때 쓰는 장면 길이. 한국어 내레이션은 1초에 5자 정도라 글자당 200ms로 잡는다.
+// 음성이 없을 때 쓰는 문장 길이. 한국어 내레이션은 1초에 5자 정도라 글자당 200ms로 잡는다.
 export function fallbackMs(text) {
-  return Math.max(3000, text.length * 200);
+  return Math.max(1500, text.length * 200);
 }
 
-// 장면 i의 합성 요청. 앞뒤 장면 원고를 함께 보내 감정과 억양이 이어지게 한다(smart emotion).
+// 문장 i의 합성 요청. 앞뒤 문장을 함께 보내 감정과 억양이 이어지게 한다(smart emotion).
 export function requestFor(scenes, i, { apiKey, voiceId }) {
   const body = {
     voice_id: voiceId,
@@ -85,7 +86,7 @@ export async function synthesizeAll(scenes, { apiKey, voiceId = DEFAULT_VOICE_ID
   }
   const audioDir = join(outDir, "audio");
   await mkdir(audioDir, { recursive: true });
-  // 합성은 out/audio/<장면>.mp3를 그대로 얹으므로, 중간에 실패해도 지난 실행의 복사본이 섞이지 않게 먼저 치운다.
+  // 합성은 out/audio/<문장 id>.mp3를 그대로 얹으므로, 중간에 실패해도 지난 실행의 복사본이 섞이지 않게 먼저 치운다.
   for (const s of scenes) await rm(join(audioDir, `${s.id}.mp3`), { force: true });
   for (const [i, s] of scenes.entries()) {
     const request = requestFor(scenes, i, { apiKey, voiceId });
@@ -113,13 +114,14 @@ async function main() {
   await mkdir(outDir, { recursive: true });
 
   if (!apiKey) console.log("TYPECAST_API_KEY가 없어 음성 없이 예상 길이만 씁니다.");
-  const { SCENES } = await import("./scenes.mjs");
+  const { SCENES, narrationLines } = await import("./scenes.mjs");
+  const lines = narrationLines(SCENES);
   // 합성이 실패하면 지난 길이가 남지 않도록 먼저 지운다. 녹화는 durations.json이 없으면 멈춘다.
   await rm(join(outDir, "durations.json"), { force: true });
-  const durations = await synthesizeAll(SCENES, { apiKey, voiceId, outDir });
+  const durations = await synthesizeAll(lines, { apiKey, voiceId, outDir });
   await writeFile(join(outDir, "durations.json"), JSON.stringify(durations, null, 2), "utf-8");
   const total = Object.values(durations).reduce((a, b) => a + b, 0);
-  console.log(`장면 ${SCENES.length}개, 내레이션 합계 ${(total / 1000).toFixed(1)}초 → out/durations.json`);
+  console.log(`문장 ${lines.length}개, 내레이션 합계 ${(total / 1000).toFixed(1)}초 → out/durations.json`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

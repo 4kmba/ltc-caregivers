@@ -1,10 +1,12 @@
 // 장면 목록대로 돌봄수첩을 눌러 가며 휴대폰 화면을 녹화한다.
-// 장면마다 내레이션 길이(out/durations.json)만큼 멈춰서, 합성할 때 음성과 화면이 맞는다.
+// 장면 안에서 h.say("문장")를 부른 시각을 그 문장이 시작하는 시각으로 적는다. 문장 길이는 out/durations.json에서 읽고,
+// 앞 문장이 끝나기 전에는 다음 문장을 시작하지 않는다(화면 조작이 말을 기다린다). 합성할 때 음성과 자막을 이 시각에 얹는다.
 //
 //   node record.mjs            (먼저 녹화용 서버를 켠다: launch.json의 dolbom-demo, 포트 8790)
 //   BASE_URL=http://localhost:8790 node record.mjs
 //
-// 결과: out/raw.mp4 (780×1688, 30fps), out/timeline.json = [{ id, startMs, endMs }] (영상 시작 기준)
+// 결과: out/raw.mp4 (780×1688, 30fps),
+//       out/timeline.json = { scenes: [{ id, startMs, endMs }], lines: [{ id, scene, text, startMs, endMs }] } (영상 시작 기준)
 // 매번 새 브라우저 컨텍스트로 시작하므로 지난 녹화의 기록이 남지 않는다.
 // Playwright의 recordVideo는 2배 해상도를 담지 못해(CSS 크기로만 찍힘), 브라우저가 화면이 바뀔 때마다
 // 보내 주는 프레임(CDP Page.startScreencast)을 받아 ffmpeg로 이어 붙인다.
@@ -19,13 +21,15 @@ import { fileURLToPath } from "node:url";
 const TAP_REST_MS = 600;
 const SCROLL_MS = 900;
 
-// 장면이 끝나야 할 시각(ms). 조작이 끝나는 시각과, 내레이션이 끝나고 1.2초 쉬는 시각 중 늦은 쪽.
-// 쉬는 틈이 있어야 다음 장면 내레이션이 앞 장면 말에 붙어 들리지 않는다.
-// 장면 안에서 h.narrate()로 내레이션 시작을 표시했으면(AI 답을 기다린 뒤 등)
-// 그때부터 내레이션+1.2초를 채우고, 표시가 없으면 장면 시작부터 센다.
-export function holdUntil({ startMs, narrateMs, actionEndMs }, narrationMs) {
-  const from = narrateMs ?? startMs;
-  return Math.max(actionEndMs, from + narrationMs + 1200);
+// 문장 사이에 두는 숨. 이보다 짧으면 앞 문장과 붙어 들린다.
+const LINE_GAP_MS = 350;
+// 장면의 마지막 문장이 끝난 뒤, 다음 장면으로 넘어가기 전에 쉬는 시간.
+const SCENE_TAIL_MS = 900;
+
+// 지금(nowMs) 부른 문장이 언제 시작하고 끝나는지. 앞 문장(prevEndMs)이 아직 안 끝났으면 끝나고 숨을 쉰 뒤 시작한다.
+export function scheduleSay(nowMs, prevEndMs, durMs) {
+  const startMs = prevEndMs == null ? nowMs : Math.max(nowMs, prevEndMs + LINE_GAP_MS);
+  return { startMs, endMs: startMs + durMs };
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -64,7 +68,7 @@ function markContaining([text, mark]) {
   return true;
 }
 
-function makeHelpers(page, marks) {
+function makeHelpers(page, voice) {
   const MARK = "data-demo-target";
   const target = page.locator(`[${MARK}]`).first();
   const clearMark = () => page.evaluate((m) => document.querySelectorAll(`[${m}]`).forEach((e) => e.removeAttribute(m)), MARK);
@@ -121,10 +125,8 @@ function makeHelpers(page, marks) {
       await target.evaluate((e) => e.scrollIntoView({ behavior: "smooth", block: "center" }));
       await sleep(SCROLL_MS);
     },
-    // 내레이션을 이 시각부터 시작한다(합성할 때 음성을 여기에 얹는다).
-    async narrate() {
-      marks.narrateAt = Date.now();
-    },
+    say: (text) => voice.say(text),
+    waitSpoken: () => voice.waitSpoken(),
     // 이 글자가 화면에 있으면 녹화를 멈춘다(예: AI 대체 화면의 "AI 연결이 되지 않아").
     async assertAbsent(text) {
       const found = await page.evaluate((t) => document.body.innerText.includes(t), text);
@@ -143,6 +145,9 @@ async function main() {
   const baseUrl = process.env.BASE_URL ?? "http://localhost:8790";
   const { SCENES } = await import("./scenes.mjs");
 
+  // 지난 녹화 결과가 남아 있으면 실패한 녹화를 성공한 것으로 착각하기 쉬워 먼저 지운다.
+  await rm(join(outDir, "raw.mp4"), { force: true });
+  await rm(join(outDir, "timeline.json"), { force: true });
   let durations;
   try {
     durations = JSON.parse(await readFile(join(outDir, "durations.json"), "utf-8"));
@@ -188,23 +193,43 @@ async function main() {
   }
   const t0 = firstTs * 1000;
 
-  const marks = { narrateAt: null };
-  const h = makeHelpers(page, marks);
-  const timeline = [];
+  const { narrationLines } = await import("./scenes.mjs");
+  const known = new Set(narrationLines(SCENES).map((l) => l.id));
+  const missing = [...known].filter((id) => durations[id] == null);
+  if (missing.length) throw new Error(`out/durations.json에 없는 문장이 있어요(${missing.join(", ")}). 먼저 node tts.mjs를 실행해 주세요.`);
+
+  // 문장 시각은 영상 시작(t0) 기준 ms로 적는다.
+  const lines = [];
+  const voice = {
+    scene: null,
+    next: 0,
+    prevEnd: null, // 마지막 문장이 끝나는 벽시계 ms
+    async say(text) {
+      const scene = this.scene;
+      const expected = scene.lines[this.next];
+      if (text !== expected) throw new Error(`${scene.id} 장면의 ${this.next + 1}번째 문장은 "${expected}"인데 "${text}"를 말하려 했어요.`);
+      const id = `${scene.id}-${this.next}`;
+      const { startMs, endMs } = scheduleSay(Date.now(), this.prevEnd, durations[id]);
+      await sleep(Math.max(0, startMs - Date.now()));
+      lines.push({ id, scene: scene.id, text, startMs: Math.round(startMs - t0), endMs: Math.round(endMs - t0) });
+      this.prevEnd = endMs;
+      this.next++;
+    },
+    async waitSpoken() {
+      if (this.prevEnd != null) await sleep(Math.max(0, this.prevEnd - Date.now()));
+    },
+  };
+  const h = makeHelpers(page, voice);
+  const scenes = [];
   try {
     for (const scene of SCENES) {
       const start = Date.now();
-      marks.narrateAt = null;
+      voice.scene = scene;
+      voice.next = 0;
       await scene.run(h);
-      const narrateAt = marks.narrateAt;
-      const until = holdUntil({ startMs: start, narrateMs: narrateAt, actionEndMs: Date.now() }, durations[scene.id] ?? 0);
-      await sleep(Math.max(0, until - Date.now()));
-      timeline.push({
-        id: scene.id,
-        startMs: Math.round(start - t0),
-        endMs: Math.round(Date.now() - t0),
-        narrateMs: narrateAt === null ? null : Math.round(narrateAt - t0),
-      });
+      if (voice.next !== scene.lines.length) throw new Error(`${scene.id} 장면에서 말하지 않은 문장이 있어요: "${scene.lines[voice.next]}"`);
+      await sleep(Math.max(0, voice.prevEnd + SCENE_TAIL_MS - Date.now()));
+      scenes.push({ id: scene.id, startMs: Math.round(start - t0), endMs: Math.round(Date.now() - t0) });
       console.log(`${scene.id}: ${((Date.now() - start) / 1000).toFixed(1)}초`);
     }
   } finally {
@@ -213,15 +238,15 @@ async function main() {
     await browser.close();
     await Promise.all(writes);
   }
-  const endT = timeline.at(-1).endMs / 1000;
+  const endT = scenes.at(-1).endMs / 1000;
   await writeFile(join(frameDir, "list.ffconcat"), concatList(frames, endT), "utf-8");
   await promisify(execFile)("ffmpeg", [
     "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", join(frameDir, "list.ffconcat"),
     "-vf", "fps=30,scale=780:1688:flags=lanczos,format=yuv420p", "-c:v", "libx264", "-crf", "14", "-preset", "medium",
     join(outDir, "raw.mp4"),
   ]);
-  await writeFile(join(outDir, "timeline.json"), JSON.stringify(timeline, null, 2), "utf-8");
-  const total = timeline.at(-1).endMs - timeline[0].startMs;
+  await writeFile(join(outDir, "timeline.json"), JSON.stringify({ scenes, lines }, null, 2), "utf-8");
+  const total = scenes.at(-1).endMs - scenes[0].startMs;
   console.log(`녹화 ${(total / 1000).toFixed(1)}초, 프레임 ${frames.length}장 → out/raw.mp4, out/timeline.json`);
 }
 
