@@ -19,9 +19,10 @@ import { fileURLToPath } from "node:url";
 const TAP_REST_MS = 600;
 const SCROLL_MS = 900;
 
-// 장면 하나의 길이: 조작이 끝나는 시간과, 내레이션이 끝나고 0.4초 쉬는 시간 중 긴 쪽.
+// 장면 하나의 길이: 조작이 끝나는 시간과, 내레이션이 끝나고 1.2초 쉬는 시간 중 긴 쪽.
+// 쉬는 틈이 있어야 다음 장면 내레이션이 앞 장면 말에 붙어 들리지 않는다.
 export function holdMs(actionMs, narrationMs) {
-  return Math.max(actionMs, narrationMs + 400);
+  return Math.max(actionMs, narrationMs + 1200);
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

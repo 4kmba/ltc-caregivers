@@ -17,13 +17,15 @@ import { fileURLToPath } from "node:url";
 
 const API = "https://api.typecast.ai/v1/text-to-speech";
 const MODEL = "ssfm-v31";
+// 화면을 읽을 시간을 주려고 말을 조금 늦춘다.
+const TEMPO = 0.92;
 // 팀이 고른 목소리(2026-12-07).
 export const DEFAULT_VOICE_ID = "tc_6731b3ac075b04a944644234";
 // Typecast가 직접 HTTP 호출에 요구하는 출처 표기. source는 API 페이지에서 안내받은 연동, generated_by는 코드를 쓴 도구.
 export const USER_AGENT = "typecast-direct/1 node-fetch typecast-integration/1 (source=api-page; generated_by=claude-code)";
 
 export function textHash(text) {
-  return createHash("sha256").update(`${MODEL}\n${text}`).digest("hex").slice(0, 12);
+  return createHash("sha256").update(`${MODEL}\n${TEMPO}\n${text}`).digest("hex").slice(0, 12);
 }
 
 // 음성이 없을 때 쓰는 장면 길이. 한국어 내레이션은 1초에 5자 정도라 글자당 200ms로 잡는다.
@@ -43,7 +45,7 @@ export function requestFor(scenes, i, { apiKey, voiceId }) {
       ...(i > 0 ? { previous_text: scenes[i - 1].narration } : {}),
       ...(i + 1 < scenes.length ? { next_text: scenes[i + 1].narration } : {}),
     },
-    output: { audio_format: "mp3", target_lufs: -16 },
+    output: { audio_format: "mp3", audio_tempo: TEMPO, target_lufs: -16 },
   };
   return {
     url: API,

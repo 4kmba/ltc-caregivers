@@ -63,7 +63,7 @@ export const SCENES = [
     async run(h) {
       await h.pause(2500);
       await h.scrollTo("좋은 점");
-      await h.pause(3000);
+      await h.pause(5000);
       await h.scrollTo("이 방법으로 제안 받기");
       await h.pause(1500);
     },
@@ -76,10 +76,10 @@ export const SCENES = [
     async run(h) {
       await h.tap("이 방법으로 제안 받기");
       await h.waitFor("가장 먼저 살펴볼 제안", 30000);
-      await h.pause(3500);
+      await h.pause(6000);
       await h.tap("연락처와 근거 보기");
       await h.scrollTo("전화하기");
-      await h.pause(2000);
+      await h.pause(3500);
     },
   },
   {
@@ -103,7 +103,7 @@ export const SCENES = [
       await h.pause(1200);
       await h.tap("이 방법으로 제안 받기");
       await h.waitFor("가장 먼저 살펴볼 제안", 30000);
-      await h.pause(3000);
+      await h.pause(6000);
     },
   },
   {

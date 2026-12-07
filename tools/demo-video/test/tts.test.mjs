@@ -58,4 +58,5 @@ test("Typecast 요청: 키 헤더, attribution, 모델, 한국어, 앞뒤 장면
   assert.equal(body.language, "kor");
   assert.deepEqual(body.prompt, { emotion_type: "smart", previous_text: "첫째", next_text: "셋째" });
   assert.equal(body.output.audio_format, "mp3");
+  assert.equal(body.output.audio_tempo, 0.92);
 });

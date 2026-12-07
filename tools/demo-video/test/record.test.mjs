@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { holdMs } from "../record.mjs";
 
-test("장면 길이는 조작 시간과 내레이션+0.4초 중 긴 쪽", () => {
+test("장면 길이는 조작 시간과 내레이션+1.2초 중 긴 쪽", () => {
   assert.equal(holdMs(5000, 3000), 5000);
-  assert.equal(holdMs(2000, 3000), 3400);
+  assert.equal(holdMs(2000, 3000), 4200);
 });
 
 import { concatList } from "../record.mjs";
