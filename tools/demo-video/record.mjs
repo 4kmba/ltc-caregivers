@@ -19,10 +19,13 @@ import { fileURLToPath } from "node:url";
 const TAP_REST_MS = 600;
 const SCROLL_MS = 900;
 
-// 장면 하나의 길이: 조작이 끝나는 시간과, 내레이션이 끝나고 1.2초 쉬는 시간 중 긴 쪽.
+// 장면이 끝나야 할 시각(ms). 조작이 끝나는 시각과, 내레이션이 끝나고 1.2초 쉬는 시각 중 늦은 쪽.
 // 쉬는 틈이 있어야 다음 장면 내레이션이 앞 장면 말에 붙어 들리지 않는다.
-export function holdMs(actionMs, narrationMs) {
-  return Math.max(actionMs, narrationMs + 1200);
+// 장면 안에서 h.narrate()로 내레이션 시작을 표시했으면(AI 답을 기다린 뒤 등)
+// 그때부터 내레이션+1.2초를 채우고, 표시가 없으면 장면 시작부터 센다.
+export function holdUntil({ startMs, narrateMs, actionEndMs }, narrationMs) {
+  const from = narrateMs ?? startMs;
+  return Math.max(actionEndMs, from + narrationMs + 1200);
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -61,7 +64,7 @@ function markContaining([text, mark]) {
   return true;
 }
 
-function makeHelpers(page) {
+function makeHelpers(page, marks) {
   const MARK = "data-demo-target";
   const target = page.locator(`[${MARK}]`).first();
   const clearMark = () => page.evaluate((m) => document.querySelectorAll(`[${m}]`).forEach((e) => e.removeAttribute(m)), MARK);
@@ -118,6 +121,15 @@ function makeHelpers(page) {
       await target.evaluate((e) => e.scrollIntoView({ behavior: "smooth", block: "center" }));
       await sleep(SCROLL_MS);
     },
+    // 내레이션을 이 시각부터 시작한다(합성할 때 음성을 여기에 얹는다).
+    async narrate() {
+      marks.narrateAt = Date.now();
+    },
+    // 이 글자가 화면에 있으면 녹화를 멈춘다(예: AI 대체 화면의 "AI 연결이 되지 않아").
+    async assertAbsent(text) {
+      const found = await page.evaluate((t) => document.body.innerText.includes(t), text);
+      if (found) throw new Error(`화면에 "${text}"가 나와 녹화를 멈춰요. AI 키와 서버 로그를 확인해 주세요.`);
+    },
     async waitFor(text, ms = 15000) {
       await page.waitForFunction((t) => document.body.innerText.includes(t), text, { timeout: ms });
       await sleep(300);
@@ -169,18 +181,30 @@ async function main() {
   });
   await cdp.send("Page.startScreencast", { format: "jpeg", quality: 92, maxWidth: 780, maxHeight: 1688, everyNthFrame: 1 });
   // 첫 프레임이 올 때까지 기다린다(첫 화면이 그대로면 프레임이 하나만 온다).
-  while (firstTs === null) await sleep(50);
+  const waitFrom = Date.now();
+  while (firstTs === null) {
+    if (Date.now() - waitFrom > 5000) throw new Error("브라우저 화면 프레임이 오지 않아요.");
+    await sleep(50);
+  }
   const t0 = firstTs * 1000;
 
-  const h = makeHelpers(page);
+  const marks = { narrateAt: null };
+  const h = makeHelpers(page, marks);
   const timeline = [];
   try {
     for (const scene of SCENES) {
       const start = Date.now();
+      marks.narrateAt = null;
       await scene.run(h);
-      const want = holdMs(Date.now() - start, durations[scene.id] ?? 0);
-      await sleep(Math.max(0, start + want - Date.now()));
-      timeline.push({ id: scene.id, startMs: Math.round(start - t0), endMs: Math.round(Date.now() - t0) });
+      const narrateAt = marks.narrateAt;
+      const until = holdUntil({ startMs: start, narrateMs: narrateAt, actionEndMs: Date.now() }, durations[scene.id] ?? 0);
+      await sleep(Math.max(0, until - Date.now()));
+      timeline.push({
+        id: scene.id,
+        startMs: Math.round(start - t0),
+        endMs: Math.round(Date.now() - t0),
+        narrateMs: narrateAt === null ? null : Math.round(narrateAt - t0),
+      });
       console.log(`${scene.id}: ${((Date.now() - start) / 1000).toFixed(1)}초`);
     }
   } finally {

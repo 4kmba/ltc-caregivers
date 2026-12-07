@@ -12,6 +12,8 @@
 //   pause(ms)       그대로 멈춘다
 //   scrollTo(text)  그 글자가 화면 가운데 오도록 부드럽게 내린다
 //   waitFor(text)   그 글자가 화면에 나올 때까지 기다린다(AI 응답 등)
+//   assertAbsent(text)  그 글자가 화면에 있으면 녹화를 멈춘다
+//   narrate()       내레이션을 지금부터 시작한다(없으면 장면 시작부터). AI 답을 기다린 뒤에 쓴다
 
 export const SCENES = [
   {
@@ -76,6 +78,8 @@ export const SCENES = [
     async run(h) {
       await h.tap("이 방법으로 제안 받기");
       await h.waitFor("가장 먼저 살펴볼 제안", 30000);
+      await h.assertAbsent("AI 연결이 되지 않아");
+      await h.narrate();
       await h.pause(6000);
       await h.tap("연락처와 근거 보기");
       await h.scrollTo("전화하기");
@@ -86,7 +90,7 @@ export const SCENES = [
     id: "two-weeks",
     caption: "2주 뒤, 상황이 바뀌었을 때",
     narration:
-      "2주 뒤, 어머니가 다시 넘어져 입원하셨어요. 이번에는 입원 상황을 고릅니다. 지난번에 적은 내용은 그대로 이어받아서, 바뀐 것만 확인하면 됩니다. 퇴원 뒤를 준비하는 새 제안이 나와요.",
+      "2주 뒤, 어머니가 다시 넘어져 입원하셨어요. 이번에는 입원 상황을 고릅니다. 지난번에 적은 내용은 그대로 이어받아서, 바뀐 것만 확인하면 됩니다.",
     async run(h) {
       await h.tap("처음 화면");
       await h.pause(1200);
@@ -101,9 +105,19 @@ export const SCENES = [
       await h.tap("다음");
       await h.waitFor("돌봄 방법 3가지");
       await h.pause(1200);
+    },
+  },
+  {
+    id: "new-record",
+    caption: "퇴원 뒤를 준비하는 새 제안",
+    narration:
+      "퇴원 뒤 집에서 방문요양을 바로 이어 쓰는 방법을 고르면, 퇴원 직후 쓸 서비스를 미리 예약하라는 제안이 맨 위에 나와요. 낙상 때 쓴 기록은 그대로 남아 있습니다.",
+    async run(h) {
       await h.tap("이 방법으로 제안 받기");
       await h.waitFor("가장 먼저 살펴볼 제안", 30000);
-      await h.pause(6000);
+      await h.assertAbsent("AI 연결이 되지 않아");
+      await h.narrate();
+      await h.pause(5000);
     },
   },
   {

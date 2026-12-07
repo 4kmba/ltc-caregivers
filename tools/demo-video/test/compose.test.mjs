@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { audioFilter, captionFilter, shiftTimeline } from "../compose.mjs";
+import { audioFilter, captionFilter, shiftTimeline, audioStarts } from "../compose.mjs";
 
 test("음성은 장면 시작 시각만큼 늦춰 섞는다", () => {
   const f = audioFilter([{ index: 1, startMs: 0 }, { index: 2, startMs: 12500 }]);
@@ -25,7 +25,14 @@ test("자막 그림은 장면마다 그 시간에만 얹고 마지막 출력은 
 
 test("타임라인은 첫 장면 시작을 0으로 옮긴다", () => {
   assert.deepEqual(shiftTimeline([{ id: "a", startMs: 500, endMs: 1500 }, { id: "b", startMs: 1500, endMs: 3000 }]), [
-    { id: "a", startMs: 0, endMs: 1000 },
-    { id: "b", startMs: 1000, endMs: 2500 },
+    { id: "a", startMs: 0, endMs: 1000, narrateMs: null },
+    { id: "b", startMs: 1000, endMs: 2500, narrateMs: null },
   ]);
+});
+
+test("음성은 내레이션 시작 표시가 있으면 그 시각에 얹는다", () => {
+  const t = shiftTimeline([{ id: "a", startMs: 500, endMs: 9000, narrateMs: 3500 }, { id: "b", startMs: 9000, endMs: 12000, narrateMs: null }]);
+  assert.equal(t[0].narrateMs, 3000);
+  assert.equal(t[1].narrateMs, null);
+  assert.deepEqual(audioStarts(t), { a: 3000, b: 8500 });
 });

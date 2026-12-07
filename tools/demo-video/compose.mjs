@@ -22,7 +22,17 @@ const TEXT_X = 900;
 // 첫 장면 시작을 0으로 옮긴다(녹화 앞의 빈 화면을 잘라 낸다).
 export function shiftTimeline(timeline) {
   const base = timeline[0]?.startMs ?? 0;
-  return timeline.map((s) => ({ id: s.id, startMs: s.startMs - base, endMs: s.endMs - base }));
+  return timeline.map((s) => ({
+    id: s.id,
+    startMs: s.startMs - base,
+    endMs: s.endMs - base,
+    narrateMs: s.narrateMs == null ? null : s.narrateMs - base,
+  }));
+}
+
+// 장면별 음성을 얹을 시각: 내레이션 시작 표시가 있으면 그때, 없으면 장면 시작.
+export function audioStarts(timeline) {
+  return Object.fromEntries(timeline.map((s) => [s.id, s.narrateMs ?? s.startMs]));
 }
 
 // 음성 입력(entries: { index: ffmpeg 입력 번호, startMs })을 장면 시작 시각만큼 늦춰 하나로 섞는다.
@@ -120,7 +130,7 @@ async function main() {
   for (const s of timeline) {
     const file = join(out, "audio", `${s.id}.mp3`);
     if (await exists(file)) {
-      audio.push({ index: next++, startMs: s.startMs });
+      audio.push({ index: next++, startMs: audioStarts(timeline)[s.id] });
       args.push("-i", file);
     }
   }

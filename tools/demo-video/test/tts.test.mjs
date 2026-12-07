@@ -60,3 +60,27 @@ test("Typecast 요청: 키 헤더, attribution, 모델, 한국어, 앞뒤 장면
   assert.equal(body.output.audio_format, "mp3");
   assert.equal(body.output.audio_tempo, 0.92);
 });
+
+test("목소리를 바꾸면 같은 원고도 다시 합성한다", async () => {
+  let calls = 0;
+  const outDir = await mkdtemp(join(tmpdir(), "tts-"));
+  const fetchImpl = async () => (calls++, { ok: true, arrayBuffer: async () => new Uint8Array([1]).buffer });
+  const base = { apiKey: "k", outDir, fetchImpl, measure: async () => 1000 };
+  await synthesizeAll(scenes, { ...base, voiceId: "tc_a" });
+  await synthesizeAll(scenes, { ...base, voiceId: "tc_b" });
+  assert.equal(calls, 4);
+});
+
+test("합성이 중간에 실패하면 지난 실행의 장면 음성 복사본이 남지 않는다", async () => {
+  const { writeFile, mkdir, access } = await import("node:fs/promises");
+  const outDir = await mkdtemp(join(tmpdir(), "tts-"));
+  await mkdir(join(outDir, "audio"), { recursive: true });
+  await writeFile(join(outDir, "audio", "b.mp3"), "지난 실행");
+  let n = 0;
+  const fetchImpl = async () =>
+    ++n === 1
+      ? { ok: true, arrayBuffer: async () => new Uint8Array([1]).buffer }
+      : { ok: false, status: 429, text: async () => "limit" };
+  await assert.rejects(synthesizeAll(scenes, { apiKey: "k", voiceId: "v", outDir, fetchImpl, measure: async () => 1000 }));
+  await assert.rejects(access(join(outDir, "audio", "b.mp3")));
+});
