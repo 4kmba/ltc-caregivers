@@ -48,6 +48,23 @@ test("음성 파일 목록은 장면-번호 이름으로 문장을 이어 붙인
   ]);
 });
 
+test("화자 설정은 말하는 사람과 어르신을 함께 적는다", async () => {
+  const { SPEAKER } = await import("../scenes.mjs");
+  assert.ok(SPEAKER.me.trim() && SPEAKER.parent.length >= 3, JSON.stringify(SPEAKER));
+});
+
+test("문장을 말할 때는 그 문장이 설명하는 화면 영역을 가리킨다(첫 장면의 상황 소개 문장은 빼고)", async () => {
+  for (const s of SCENES) {
+    const calls = await callsOf(s);
+    const saids = calls.map((c, i) => [c, i]).filter(([c]) => c.startsWith("say:"));
+    for (const [c, i] of saids) {
+      if (s.id === "home" && i < calls.findIndex((x) => x.startsWith("spot:"))) continue;
+      assert.ok(calls.slice(0, i + 1).some((x) => x.startsWith("spot:")) || calls.slice(i).some((x) => x.startsWith("spot:")), `${s.id} ${c}`);
+    }
+    assert.ok(calls.some((x) => x.startsWith("spot:")), `${s.id}에 하이라이트가 없음`);
+  }
+});
+
 test("다른 상황 사이에서는 나오지 않는 '지난번에 없던 제안'을 원고에 쓰지 않는다", () => {
   for (const s of SCENES) for (const l of s.lines) assert.ok(!l.includes("지난번에 없던 제안"), s.id);
 });

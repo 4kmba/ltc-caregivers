@@ -3,7 +3,8 @@
 //   node compose.mjs   → out/demo.mp4
 //
 // 읽는 것: out/raw.mp4, out/timeline.json, out/audio/<문장 id>.mp3(있는 것만), scenes.mjs의 caption
-// 화면: 바탕색 위 왼쪽 3/10 지점에 모서리가 둥근 휴대폰 화면, 오른쪽에 장면 번호와 제목, 그 아래 지금 말하는 문장.
+// 화면: 바탕색 위 왼쪽에 모서리가 둥근 휴대폰 화면, 오른쪽에 장면 번호와 제목, 그 아래 화자 설정 카드.
+//       지금 말하는 문장은 영화 자막처럼 화면 아래 가운데에 어두운 띠 위 흰 글자로 띄운다.
 // 색은 발표 디자인 시스템(docs/design-system.md)을 따른다.
 
 import { execFile } from "node:child_process";
@@ -16,9 +17,10 @@ import { concatList } from "./record.mjs";
 const run = promisify(execFile);
 
 const COLOR = { ground: "0xF4F2EC", ink: "0x1A1915", pencil: "0x4F4B42", yellow: "0xFED65C" };
-const PHONE = { w: 462, h: 1000, x: 345, y: 40, r: 36 };
-const BEZEL = { pad: 12, r: 48 };
-const TEXT_X = 900;
+// 아래 자막 자리를 비우려고 휴대폰 높이를 860으로 줄였다(가로는 녹화 비율 780:1688에 맞춤).
+const PHONE = { w: 397, h: 860, x: 330, y: 34, r: 32 };
+const BEZEL = { pad: 12, r: 44 };
+const TEXT_X = 860;
 
 // 첫 장면 시작을 0으로 옮긴다(녹화 앞의 빈 화면을 잘라 낸다). 장면과 문장 시각을 함께 옮긴다.
 export function shiftTimeline({ scenes, lines }) {
@@ -62,7 +64,7 @@ const sec = (ms) => (ms / 1000).toFixed(3);
 // 오른쪽 글자 영역 그림(1920×1080, 투명 바탕)을 브라우저로 그린다. 글꼴은 앱과 같은 Pretendard.
 // 장면마다 제목만 있는 그림 하나와, 문장마다 제목 아래 그 문장을 넣은 그림을 하나씩 만든다.
 // 제목 위치는 문장이 있든 없든 같아서, 문장이 바뀌어도 제목은 움직이지 않는다.
-async function renderPanels(scenes, dir) {
+async function renderPanels(scenes, speaker, dir) {
   const { chromium } = await import("playwright");
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
@@ -73,21 +75,36 @@ async function renderPanels(scenes, dir) {
     await page.setContent(`<!doctype html><html><head><style>
       html,body{margin:0;background:transparent;font-family:"Pretendard","Pretendard Variable","Apple SD Gothic Neo",sans-serif;}
       .box{position:absolute;left:${TEXT_X}px;top:0;width:${1920 - TEXT_X - 120}px;height:1080px;}
-      .brand{position:absolute;top:96px;font-size:34px;font-weight:600;color:${hex(COLOR.pencil)};letter-spacing:-0.3px}
-      .main{position:absolute;top:250px;left:0;right:0}
-      .bar{width:88px;height:10px;background:${hex(COLOR.yellow)};border-radius:5px}
-      .num{margin-top:26px;font-size:32px;font-weight:600;color:${hex(COLOR.pencil)};font-variant-numeric:tabular-nums}
-      .cap{margin-top:14px;font-size:68px;line-height:1.22;font-weight:800;color:${hex(COLOR.ink)};letter-spacing:-1.4px;word-break:keep-all}
-      .sub{margin-top:64px;padding:30px 36px;background:#FFFFFF;border-left:10px solid ${hex(COLOR.yellow)};border-radius:14px;
-        font-size:46px;line-height:1.5;font-weight:600;color:${hex(COLOR.ink)};letter-spacing:-0.6px;word-break:keep-all}
+      .brand{position:absolute;top:64px;font-size:30px;font-weight:600;color:${hex(COLOR.pencil)};letter-spacing:-0.3px}
+      .main{position:absolute;top:150px;left:0;right:0}
+      .bar{width:80px;height:9px;background:${hex(COLOR.yellow)};border-radius:5px}
+      .num{margin-top:22px;font-size:30px;font-weight:600;color:${hex(COLOR.pencil)};font-variant-numeric:tabular-nums}
+      .cap{margin-top:10px;font-size:64px;line-height:1.2;font-weight:800;color:${hex(COLOR.ink)};letter-spacing:-1.3px;word-break:keep-all}
+      .who{position:absolute;top:500px;left:0;width:760px;background:#FFFFFF;border-radius:20px;padding:30px 36px;box-sizing:border-box;
+        box-shadow:0 2px 0 rgba(26,25,21,.06)}
+      .who-label{font-size:24px;font-weight:700;color:${hex(COLOR.pencil)};letter-spacing:.5px}
+      .row{display:flex;gap:22px;margin-top:20px;align-items:baseline}
+      .tag{flex:none;font-size:26px;font-weight:800;color:${hex(COLOR.ink)};background:${hex(COLOR.yellow)};border-radius:8px;padding:4px 12px}
+      .row.parent .tag{background:#ECE8DD}
+      .desc{font-size:30px;line-height:1.45;font-weight:600;color:${hex(COLOR.ink)};word-break:keep-all}
+      .sub{position:absolute;left:0;right:0;bottom:30px;text-align:center}
+      .sub span{display:inline-block;max-width:1560px;padding:12px 30px;background:rgba(14,13,11,.82);border-radius:10px;
+        color:#FFFFFF;font-size:44px;line-height:1.4;font-weight:600;letter-spacing:-0.4px;word-break:keep-all;
+        text-shadow:0 2px 3px rgba(0,0,0,.6)}
     </style></head><body><div class="box">
       <div class="brand">돌봄수첩</div>
       <div class="main"><div class="bar"></div>
         <div class="num">${String(i + 1).padStart(2, "0")} / ${String(scenes.length).padStart(2, "0")}</div>
         <div class="cap">${esc(s.caption)}</div>
-        ${line ? `<div class="sub">${esc(line)}</div>` : ""}
       </div>
-    </div></body></html>`);
+      <div class="who">
+        <div class="who-label">말하는 사람</div>
+        <div class="row"><span class="tag">나</span><span class="desc">${esc(speaker.me)}</span></div>
+        <div class="row parent"><span class="tag">어머니</span><span class="desc">${speaker.parent.map(esc).join(" · ")}</span></div>
+      </div>
+    </div>
+    ${line ? `<div class="sub"><span>${esc(line)}</span></div>` : ""}
+    </body></html>`);
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: file, omitBackground: true });
   };
@@ -122,7 +139,7 @@ async function exists(p) {
 async function main() {
   const here = fileURLToPath(new URL(".", import.meta.url));
   const out = join(here, "out");
-  const { SCENES } = await import("./scenes.mjs");
+  const { SCENES, SPEAKER } = await import("./scenes.mjs");
   const raw = JSON.parse(await readFile(join(out, "timeline.json"), "utf-8"));
   if (!raw.scenes) throw new Error("out/timeline.json이 예전 형식이에요. node record.mjs로 다시 녹화해 주세요.");
   const offsetMs = raw.scenes[0].startMs;
@@ -137,7 +154,7 @@ async function main() {
   await roundedPng(bezel, PHONE.w + BEZEL.pad * 2, PHONE.h + BEZEL.pad * 2, BEZEL.r, true);
 
   // 글자 영역은 그림을 시각대로 이어 붙인 영상 하나로 만들어 한 번만 얹는다.
-  const panels = await renderPanels(SCENES, work);
+  const panels = await renderPanels(SCENES, SPEAKER, work);
   const states = panelStates(timeline);
   const panelList = join(work, "panels.ffconcat");
   await writeFile(panelList, concatList(states.map((st) => ({ file: panels[st.key], t: st.startMs / 1000 })), totalMs / 1000), "utf-8");

@@ -68,6 +68,48 @@ function markContaining([text, mark]) {
   return true;
 }
 
+// 하이라이트 대상 표시. 브라우저 안에서 실행된다. css=면 선택자, 아니면 글자가 든 가장 안쪽 요소에서
+// 가장 가까운 sel 요소(sel이 없으면 그 요소, 버튼 글자면 그 버튼)를 고른다.
+function markSpot([text, sel, mark]) {
+  document.querySelectorAll(`[${mark}]`).forEach((e) => e.removeAttribute(mark));
+  let el = null;
+  if (text.startsWith("css=")) el = document.querySelector(text.slice(4));
+  else {
+    const all = [...document.querySelectorAll("body *")].filter(
+      (e) => e.textContent.includes(text) && e.getClientRects().length && !e.closest("[data-demo-spotlight]")
+    );
+    // 글자가 여러 곳에 있으면(머리글의 상황 이름 등) sel 안에 있는 것을 고른다.
+    const inners = all.filter((e) => ![...e.children].some((c) => c.textContent.includes(text)));
+    const inner = (sel ? inners.find((e) => e.closest(sel)) : inners[0]) ?? all.at(-1);
+    el = inner && (sel ? inner.closest(sel) : inner.closest("button, a") ?? inner);
+  }
+  if (!el) return false;
+  el.setAttribute(mark, "");
+  return true;
+}
+
+// 하이라이트 틀을 화면에 한 번 깔아 둔다. 표시된 요소를 매 프레임 따라가고, 요소가 사라지면 숨는다.
+function installSpotlight(mark) {
+  if (window.__spotlight) return;
+  const box = document.createElement("div");
+  box.setAttribute("data-demo-spotlight", "");
+  box.style.cssText =
+    "position:fixed;pointer-events:none;z-index:99998;border:3px solid #FED65C;border-radius:14px;" +
+    "box-shadow:0 0 0 4px rgba(254,214,92,.35),0 0 0 4000px rgba(26,25,21,.30);opacity:0;transition:opacity .25s ease;";
+  document.body.appendChild(box);
+  window.__spotlight = box;
+  const pad = 6;
+  const tick = () => {
+    const el = document.querySelector(`[${mark}]`);
+    if (el && el.isConnected && el.getClientRects().length) {
+      const r = el.getBoundingClientRect();
+      Object.assign(box.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px`, opacity: "1" });
+    } else box.style.opacity = "0";
+    requestAnimationFrame(tick);
+  };
+  tick();
+}
+
 function makeHelpers(page, voice) {
   const MARK = "data-demo-target";
   const target = page.locator(`[${MARK}]`).first();
@@ -126,6 +168,26 @@ function makeHelpers(page, voice) {
       await sleep(SCROLL_MS);
     },
     say: (text) => voice.say(text),
+    // 문장이 설명하는 화면 영역에 노란 틀을 두르고 나머지를 살짝 어둡게 한다. null이면 지운다.
+    async spot(text, sel) {
+      const SPOT = "data-demo-spot";
+      await page.evaluate(installSpotlight, SPOT);
+      if (text == null) {
+        await page.evaluate((m) => document.querySelectorAll(`[${m}]`).forEach((e) => e.removeAttribute(m)), SPOT);
+        return;
+      }
+      const ok = await page.evaluate(markSpot, [text, sel ?? null, SPOT]);
+      if (!ok) throw new Error(`"${text}"${sel ? `(${sel})` : ""}를 가리키지 못했어요 (${page.url()})`);
+      const spot = page.locator(`[${SPOT}]`).first();
+      const inView = await spot.evaluate((e) => {
+        const r = e.getBoundingClientRect();
+        return r.top >= 40 && r.bottom <= innerHeight - 40;
+      });
+      if (!inView) {
+        await spot.evaluate((e) => e.scrollIntoView({ behavior: "smooth", block: e.getBoundingClientRect().height > innerHeight * 0.7 ? "start" : "center" }));
+        await sleep(SCROLL_MS);
+      }
+    },
     waitSpoken: () => voice.waitSpoken(),
     // 이 글자가 화면에 있으면 녹화를 멈춘다(예: AI 대체 화면의 "AI 연결이 되지 않아").
     async assertAbsent(text) {
