@@ -1,11 +1,12 @@
-// 장면별 내레이션 음성을 ElevenLabs로 만들고, 장면마다 음성 길이(ms)를 out/durations.json에 쓴다.
+// 장면별 내레이션 음성을 Typecast로 만들고, 장면마다 음성 길이(ms)를 out/durations.json에 쓴다.
 // 녹화(record.mjs)는 이 길이만큼 장면을 멈추고, 합성(compose.mjs)은 음성 파일을 장면 시작 시각에 얹는다.
 //
 //   node tts.mjs
 //
-// 키는 tools/demo-video/.env의 ELEVENLABS_API_KEY, ELEVENLABS_VOICE_ID에서 읽는다(커밋하지 않음).
-// 키가 없으면 음성 없이 글자 수로 계산한 예상 길이만 쓴다. 목소리 id가 없으면 고를 수 있는 목록을 보여 준다.
+// 키는 tools/demo-video/.env의 TYPECAST_API_KEY에서 읽는다(커밋하지 않음). 목소리는 TYPECAST_VOICE_ID로 바꿀 수 있다.
+// 키가 없으면 음성 없이 글자 수로 계산한 예상 길이만 쓴다.
 // 같은 원고는 다시 합성하지 않는다(out/audio/<장면>.<원고 해시>.mp3가 있으면 건너뜀).
+// API 문서: https://typecast.ai/docs/llms.txt
 
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
@@ -14,16 +15,44 @@ import { copyFile, mkdir, rm, writeFile, access } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const API = "https://api.elevenlabs.io/v1";
-const MODEL = "eleven_multilingual_v2";
+const API = "https://api.typecast.ai/v1/text-to-speech";
+const MODEL = "ssfm-v31";
+// 팀이 고른 목소리(2026-12-07).
+export const DEFAULT_VOICE_ID = "tc_6731b3ac075b04a944644234";
+// Typecast가 직접 HTTP 호출에 요구하는 출처 표기. source는 API 페이지에서 안내받은 연동, generated_by는 코드를 쓴 도구.
+export const USER_AGENT = "typecast-direct/1 node-fetch typecast-integration/1 (source=api-page; generated_by=claude-code)";
 
 export function textHash(text) {
-  return createHash("sha256").update(text).digest("hex").slice(0, 12);
+  return createHash("sha256").update(`${MODEL}\n${text}`).digest("hex").slice(0, 12);
 }
 
 // 음성이 없을 때 쓰는 장면 길이. 한국어 내레이션은 1초에 5자 정도라 글자당 200ms로 잡는다.
 export function fallbackMs(text) {
   return Math.max(3000, text.length * 200);
+}
+
+// 장면 i의 합성 요청. 앞뒤 장면 원고를 함께 보내 감정과 억양이 이어지게 한다(smart emotion).
+export function requestFor(scenes, i, { apiKey, voiceId }) {
+  const body = {
+    voice_id: voiceId,
+    text: scenes[i].narration,
+    model: MODEL,
+    language: "kor",
+    prompt: {
+      emotion_type: "smart",
+      ...(i > 0 ? { previous_text: scenes[i - 1].narration } : {}),
+      ...(i + 1 < scenes.length ? { next_text: scenes[i + 1].narration } : {}),
+    },
+    output: { audio_format: "mp3", target_lufs: -16 },
+  };
+  return {
+    url: API,
+    init: {
+      method: "POST",
+      headers: { "X-API-KEY": apiKey, "Content-Type": "application/json", "User-Agent": USER_AGENT },
+      body: JSON.stringify(body),
+    },
+  };
 }
 
 async function exists(path) {
@@ -38,7 +67,7 @@ export async function audioMs(file) {
   return Math.round(Number(stdout.trim()) * 1000);
 }
 
-export async function synthesizeAll(scenes, { apiKey, voiceId, outDir, fetchImpl = fetch, measure = audioMs }) {
+export async function synthesizeAll(scenes, { apiKey, voiceId = DEFAULT_VOICE_ID, outDir, fetchImpl = fetch, measure = audioMs }) {
   const durations = {};
   if (!apiKey) {
     for (const s of scenes) durations[s.id] = fallbackMs(s.narration);
@@ -46,15 +75,12 @@ export async function synthesizeAll(scenes, { apiKey, voiceId, outDir, fetchImpl
   }
   const audioDir = join(outDir, "audio");
   await mkdir(audioDir, { recursive: true });
-  for (const s of scenes) {
+  for (const [i, s] of scenes.entries()) {
     const cached = join(audioDir, `${s.id}.${textHash(s.narration)}.mp3`);
     if (!(await exists(cached))) {
-      const res = await fetchImpl(`${API}/text-to-speech/${voiceId}?output_format=mp3_44100_128`, {
-        method: "POST",
-        headers: { "xi-api-key": apiKey, "content-type": "application/json", accept: "audio/mpeg" },
-        body: JSON.stringify({ text: s.narration, model_id: MODEL }),
-      });
-      if (!res.ok) throw new Error(`${s.id} 음성을 만들지 못했어요: HTTP ${res.status} ${await res.text()}`);
+      const { url, init } = requestFor(scenes, i, { apiKey, voiceId });
+      const res = await fetchImpl(url, init);
+      if (!res.ok) throw new Error(`${s.id} 음성을 만들지 못했어요: HTTP ${res.status} ${await res.text?.()}`);
       await writeFile(cached, Buffer.from(await res.arrayBuffer()));
       console.log(`음성 만듦: ${s.id}`);
     }
@@ -64,30 +90,16 @@ export async function synthesizeAll(scenes, { apiKey, voiceId, outDir, fetchImpl
   return durations;
 }
 
-async function listVoices(apiKey) {
-  const res = await fetch(`${API}/voices`, { headers: { "xi-api-key": apiKey } });
-  if (!res.ok) throw new Error(`목소리 목록을 받지 못했어요: HTTP ${res.status}`);
-  const { voices } = await res.json();
-  for (const v of voices) console.log(`${v.voice_id}  ${v.name}  ${Object.values(v.labels ?? {}).join(", ")}`);
-}
-
 async function main() {
   const here = fileURLToPath(new URL(".", import.meta.url));
   const envFile = join(here, ".env");
   if (await exists(envFile)) process.loadEnvFile(envFile);
-  const apiKey = process.env.ELEVENLABS_API_KEY ?? "";
-  const voiceId = process.env.ELEVENLABS_VOICE_ID ?? "";
+  const apiKey = process.env.TYPECAST_API_KEY ?? "";
+  const voiceId = process.env.TYPECAST_VOICE_ID || DEFAULT_VOICE_ID;
   const outDir = join(here, "out");
   await mkdir(outDir, { recursive: true });
 
-  if (apiKey && !voiceId) {
-    console.log("ELEVENLABS_VOICE_ID가 없어요. 아래 목록에서 하나를 골라 .env에 넣어 주세요.\n");
-    await listVoices(apiKey);
-    process.exit(1);
-  }
-  if (!apiKey) {
-    console.log("ELEVENLABS_API_KEY가 없어 음성 없이 예상 길이만 씁니다.");
-  }
+  if (!apiKey) console.log("TYPECAST_API_KEY가 없어 음성 없이 예상 길이만 씁니다.");
   const { SCENES } = await import("./scenes.mjs");
   // 합성은 out/audio/<장면>.mp3가 있으면 얹으므로, 음성 없이 갈 때는 지난 실행의 복사본을 치운다(해시 붙은 원본은 둔다).
   if (!apiKey) for (const s of SCENES) await rm(join(outDir, "audio", `${s.id}.mp3`), { force: true });

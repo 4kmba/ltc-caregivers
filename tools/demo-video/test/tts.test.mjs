@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fallbackMs, textHash, synthesizeAll } from "../tts.mjs";
+import { fallbackMs, textHash, synthesizeAll, requestFor, USER_AGENT } from "../tts.mjs";
 
 const scenes = [
   { id: "a", narration: "가".repeat(10) },
@@ -41,4 +41,21 @@ test("같은 원고는 두 번째 실행에서 다시 합성하지 않는다", a
   assert.deepEqual(first, { a: 1234, b: 1234 });
   await synthesizeAll(scenes, opts);
   assert.equal(calls, 2);
+});
+
+test("Typecast 요청: 키 헤더, attribution, 모델, 한국어, 앞뒤 장면 원고로 감정을 맞춤", () => {
+  const all = [{ id: "a", narration: "첫째" }, { id: "b", narration: "둘째" }, { id: "c", narration: "셋째" }];
+  const { url, init } = requestFor(all, 1, { apiKey: "k", voiceId: "tc_x" });
+  assert.equal(url, "https://api.typecast.ai/v1/text-to-speech");
+  assert.equal(init.method, "POST");
+  assert.equal(init.headers["X-API-KEY"], "k");
+  assert.equal(init.headers["User-Agent"], USER_AGENT);
+  assert.match(USER_AGENT, /\(source=api-page; generated_by=claude-code\)$/);
+  const body = JSON.parse(init.body);
+  assert.equal(body.voice_id, "tc_x");
+  assert.equal(body.text, "둘째");
+  assert.equal(body.model, "ssfm-v31");
+  assert.equal(body.language, "kor");
+  assert.deepEqual(body.prompt, { emotion_type: "smart", previous_text: "첫째", next_text: "셋째" });
+  assert.equal(body.output.audio_format, "mp3");
 });
