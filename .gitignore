@@ -63,3 +63,9 @@ build/
 silicon-sampling/
 # premortem 템플릿 원본
 docs/premortem/yourname.md
+
+# 데모 영상 도구의 결과물과 키
+tools/demo-video/out/
+tools/demo-video/node_modules/
+tools/demo-video/.env
+.superpowers/
