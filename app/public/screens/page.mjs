@@ -135,18 +135,22 @@ function contactList(ctx, ids) {
   const { el } = ctx;
   const found = (ids ?? []).map(ctx.sourceOf).filter(Boolean);
   if (!found.length) return null;
+  // 자료 두 곳이 같은 번호(예: 공단 1577-1000)를 가리키면 전화 버튼은 처음 한 번만 둔다.
+  const seenPhones = new Set();
   return el(
     "ul",
     { class: "contacts" },
-    found.map((s) =>
-      el(
+    found.map((s) => {
+      const firstPhone = s.phone && !seenPhones.has(s.phone);
+      if (s.phone) seenPhones.add(s.phone);
+      return el(
         "li",
         {},
         el("span", { class: "contact-name" }, s.name),
-        s.phone ? el("a", { class: "call", href: `tel:${s.phone.replace(/-/g, "")}` }, ctx.icon("phone", 18), `${s.phone} 전화하기`) : null,
+        firstPhone ? el("a", { class: "call", href: `tel:${s.phone.replace(/-/g, "")}` }, ctx.icon("phone", 18), `${s.phone} 전화하기`) : null,
         s.url ? el("a", { class: "text-link", href: s.url, target: "_blank", rel: "noopener noreferrer" }, "홈페이지 열기") : null
-      )
-    )
+      );
+    })
   );
 }
 

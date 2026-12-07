@@ -326,6 +326,19 @@ function steps() {
   return list;
 }
 
+// 질문 화면 위에 보이는 단계 수. 보충 질문은 몇 개일지 모르므로 뺀다.
+// 아직 붙지 않은 조건부 질문도, 조건이 되는 칸에 답하기 전이면 붙을 수 있으므로 미리 센다.
+// 그래서 답하는 도중에 수가 늘지 않고, 조건이 맞지 않게 답하면 한 번만 줄어든다.
+function stepTotal() {
+  const counted = steps().filter((s) => s.kind !== "followups").length;
+  const pending = content.conditional.filter((q) => {
+    if (conditionalApplies(q, session.answers)) return false;
+    const keys = [...Object.keys(q.when ?? {}), ...Object.keys(q.when_not ?? {})];
+    return keys.some((k) => !(k in session.answers));
+  }).length;
+  return counted + pending;
+}
+
 // 이번에 보낼 답: 아는 질문의 값만, 지금 붙지 않는 조건부 질문의 답은 뺀다.
 function currentAnswers() {
   const answers = cleanAnswers(session.answers);
@@ -530,6 +543,7 @@ const ctx = {
   newSession,
   newSessionFromPage,
   steps,
+  stepTotal,
   basicLine,
   knownLabel,
   currentAnswers,
