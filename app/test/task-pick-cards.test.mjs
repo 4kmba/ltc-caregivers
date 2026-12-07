@@ -57,6 +57,20 @@ test("쓸 만한 항목이 3개보다 적으면 null", () => {
   assert.equal(task.validate(data, toInput(c)), null);
 });
 
+test("후보가 3장보다 적으면 AI가 후보를 모두 고른 답을 받는다", () => {
+  // 확인된 카드가 2장뿐인 상황(예: 입원)에서 AI가 2장을 다 골랐는데 null이면 "AI 연결이 되지 않아"가 잘못 뜬다.
+  const cards = [
+    { id: "x", situations: ["hospital"], bucket: "this_week", why: "x", priority: 1 },
+    { id: "y", situations: ["hospital"], bucket: "this_month", why: "y", priority: 2 }
+  ];
+  const small = makePickCards({ ...content, cards, methods: [] });
+  const input = { situation: "hospital", answers: { grade: "g3" }, methodId: null, worry: "", followups: [] };
+  const data = { items: ["x", "y"].map((id) => ({ card_id: id, bucket: "this_week", why: "지금 하세요" })) };
+  assert.deepEqual(small.validate(data, input)?.items.map((i) => i.card_id), ["x", "y"]);
+  // 후보가 2장이어도 1장만 고르면 받지 않는다.
+  assert.equal(small.validate({ items: data.items.slice(0, 1) }, input), null);
+});
+
 test("후보에 없는 번호는 버린다", () => {
   const c = CASES[0];
   const ids = candidatesOf(c).slice(0, 4).map((x) => x.id);
