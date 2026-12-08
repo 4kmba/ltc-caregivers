@@ -59,7 +59,7 @@ function renderTopic(root, ctx, { topic, items }) {
         { class: "page-body" },
         topic.medical ? el("p", { class: "note" }, MEDICAL_LINE) : null,
         el("section", { class: "opened-card topic-qas" }, items.map((qa) => qaItem(ctx, qa))),
-        el("p", { class: "page-meta" }, "제안 내용은 틀릴 수 있어요. 신청하기 전에 공단(1577‑1000)이나 담당 기관에 확인해 주세요.")
+        el("p", { class: "page-meta" }, "제안 내용은 틀릴 수 있어요. 신청하기 전에 국민건강보험공단(1577‑1000)이나 제안에 나온 기관에 확인해 주세요.")
       )
     )
   );

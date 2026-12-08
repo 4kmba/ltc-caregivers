@@ -109,7 +109,7 @@ export function render(root, ctx) {
         "div",
         { class: "cover-bottom" },
         el("p", { class: "cover-small" }, "개인정보 보호를 위해 이름, 주소, 연락처는 답변에 적지 말아 주세요. 답변하신 내용은 AI가 읽고 알맞은 제안을 고르는 데 쓰여요."),
-        el("p", { class: "cover-small" }, "제안 내용은 틀릴 수 있어요. 신청하기 전에 공단(1577‑1000)이나 담당 기관에 확인해 주세요."),
+        el("p", { class: "cover-small" }, "제안 내용은 틀릴 수 있어요. 신청하기 전에 국민건강보험공단(1577‑1000)이나 제안에 나온 기관에 확인해 주세요."),
         el("button", { class: "primary cover-start", type: "button", onclick: () => ctx.nav("#/new") }, ctx.icon("plus", 20), "우리 상황에 맞는 제안 받기"),
         el("button", { class: "secondary cover-memo", type: "button", onclick: () => ctx.nav("#/memo/today") }, "오늘 있었던 일 적기"),
         el("a", { class: "cover-topics text-link", href: "#/topics" }, "주제별로 질문 찾아보기"),
