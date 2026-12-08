@@ -66,7 +66,8 @@ function choiceGroup(ctx, field, legendText, { onPick, hint } = {}) {
     "fieldset",
     { class: "field" },
     el("legend", {}, legendText),
-    hint ? el("p", { class: "q-hint" }, hint) : !single ? el("p", { class: "q-hint" }, "여러 개 고를 수 있어요.") : null,
+    // hint가 false면 화면 제목 아래에 이미 안내했으므로 묶음 안에는 아무것도 쓰지 않는다.
+    hint === false ? null : hint ? el("p", { class: "q-hint" }, hint) : !single ? el("p", { class: "q-hint" }, "여러 개 고를 수 있어요.") : null,
     el("div", { class: "choices", role: single ? "radiogroup" : null }, buttons)
   );
 }
@@ -160,8 +161,8 @@ export function render(root, ctx) {
     const i = fresh.findIndex((s) => s.id === step.id);
     return `#/q/${fresh[i + 1].id}`;
   };
-  // 보충 질문은 몇 개일지 모르므로 단계 수에서 뺀다.
-  const counted = list.filter((s) => s.kind !== "followups").length;
+  // 단계 수는 아직 붙을 수 있는 조건부 질문까지 세어, 답하는 도중에 늘어나지 않게 한다.
+  const counted = ctx.stepTotal();
   const followups = step.kind === "followups";
   const parts = frame(ctx, {
     backHash,
@@ -198,7 +199,7 @@ function renderPick({ body, actions }, ctx, step, nextHash) {
   // 칸 하나짜리 질문은 제목이 질문이므로 묶음 이름은 낭독기에만 들려주고, 설명은 제목 아래에 둔다.
   const groups = fields.map(({ field, legend, hint }) =>
     choiceGroup(ctx, field, one ? el("span", { class: "visually-hidden" }, legend) : legend, {
-      hint: one ? null : hint,
+      hint: one ? false : hint,
       onPick: () => {
         refresh();
         if (auto && !advancing) {
