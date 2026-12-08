@@ -110,10 +110,12 @@ export function makePickCards(content) {
     },
 
     // 후보에 없는 번호, 없는 구간, 빈 이유는 validatePlan이 버린다. 남은 항목이 3개보다 적으면 쓰지 않는다.
+    // 다만 확인된 후보가 3장이 안 되면(예: 입원 상황) 후보를 모두 고른 답은 받는다.
     validate(data, input) {
       const { candidates } = prepare(input);
       const items = validatePlan(data, candidates.map((c) => c.id));
-      return items.length < MIN_ITEMS ? null : { items };
+      const need = Math.max(1, Math.min(MIN_ITEMS, candidates.length));
+      return items.length < need ? null : { items };
     },
 
     // AI 없이 보여 줄 규칙 기본 목록. "왜 지금"에는 카드에 적힌 "왜 필요한가"를 그대로 쓴다.
