@@ -3,7 +3,6 @@
 // 단계 목록과 보낼 답은 app.js(steps, currentAnswers)가 만들고, 이 파일은 그리기만 한다.
 // 모양은 11/25 디자인 개선안 ver2의 질문 화면: 흰 종이 위쪽에 이전·단계·진행 막대·상황 이름, 그 아래 질문과 보기, 맨 아래에 고정된 "다음"과 "나중에 답할게요".
 
-const ADVANCE_MS = 350;
 const AI_NOTICE = "개인정보 보호를 위해 이름, 주소, 연락처는 답변에 적지 말아 주세요. 답변하신 내용은 AI가 읽고 알맞은 제안을 고르는 데 쓰여요.";
 
 // 답을 바꾸면 보충 질문을 다시 받는다(답에 따라 비어 있는 정보가 달라지므로).
@@ -191,22 +190,14 @@ function renderPick({ body, actions }, ctx, step, nextHash) {
   }
   const isPick = step.kind === "pick";
   const one = fields.length === 1;
-  // 칸 하나에 하나만 고르는 질문은 고르면 바로 넘어간다. 지난 답이 골라져 있어도 새로 누를 때만 넘어간다.
-  const auto = one && fields[0].field.type !== "many";
-  let advancing = false;
+  // 보기를 골라도 바로 넘어가지 않는다. 잘못 누른 보기를 고칠 수 있게 "다음"을 직접 누른다(사용성 인터뷰 U1).
   const next = el("button", { class: "primary", type: "button", onclick: () => ctx.nav(nextHash()) }, "다음");
   const refresh = () => (next.disabled = !isPick && !fields.every(({ field }) => fieldDone(session, field)));
   // 칸 하나짜리 질문은 제목이 질문이므로 묶음 이름은 낭독기에만 들려주고, 설명은 제목 아래에 둔다.
   const groups = fields.map(({ field, legend, hint }) =>
     choiceGroup(ctx, field, one ? el("span", { class: "visually-hidden" }, legend) : legend, {
       hint: one ? false : hint,
-      onPick: () => {
-        refresh();
-        if (auto && !advancing) {
-          advancing = true;
-          setTimeout(() => ctx.nav(nextHash()), ADVANCE_MS);
-        }
-      },
+      onPick: refresh,
     })
   );
   refresh();

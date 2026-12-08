@@ -24,7 +24,7 @@ test("날짜, 상황, 첫 제안, 연락처 번호가 들어간다", () => {
   assert.match(text, /방문요양 시간 늘리기/);
   assert.match(text, /가장 먼저 살펴볼 제안: 복지용구로/);
   assert.ok(text.includes(ltc.phone), text);
-  assert.match(text, /신청하기 전에 공단/);
+  assert.match(text, /신청하기 전에 국민건강보험공단/);
 });
 
 test("확인 전 자료의 번호는 넣지 않는다", () => {
