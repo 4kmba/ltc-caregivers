@@ -41,7 +41,7 @@ pptx 테마에는 이 값이 테마 색으로 들어 있다. 파워포인트의 
 
 ## 3. 글자
 
-글꼴은 앱과 같은 Pretendard 하나만 쓴다. 굵기는 보통과 굵게 두 가지다. 발표하는 컴퓨터에 Pretendard가 없으면 다른 글꼴로 바뀌어 줄바꿈이 달라지므로, 발표 전에 [Pretendard](https://github.com/orioncactus/pretendard)(SIL OFL 1.1)를 설치하거나 PDF로 내보내 가져간다.
+글꼴은 앱과 같은 Pretendard 하나만 쓴다. 굵기는 보통과 굵게 두 가지다. pptx 테마의 제목·본문 글꼴은 영문과 한글 모두 Pretendard로 지정해 두었다. 한글 칸이 비어 있으면 파워포인트가 한글을 맑은 고딕으로 그린다. 발표하는 컴퓨터에 Pretendard가 없으면 다른 글꼴로 바뀌어 줄바꿈이 달라지므로, 발표 전에 [Pretendard](https://github.com/orioncactus/pretendard)(SIL OFL 1.1)를 설치하거나 PDF로 내보내 가져간다.
 
 | 쓰임 | 크기 | 굵기 | 자간 | 비고 |
 |---|---|---|---|---|
@@ -121,3 +121,4 @@ pptx 테마에는 이 값이 테마 색으로 들어 있다. 파워포인트의 
 ## Revision log
 
 - 2026-12-07: 처음 작성. 앱 `style.css`의 색·글자·구성 요소를 정리하고 12/12 발표용 pptx 템플릿 규칙을 더함.
+- 2026-12-08: pptx 테마의 한글 글꼴이 비어 있어 파워포인트에서 한글이 맑은 고딕으로 보이던 문제를 고침. 테마의 한글 글꼴을 Pretendard로 채움.
