@@ -11,7 +11,8 @@
     "tts": "node tts.mjs",
     "record": "node record.mjs",
     "compose": "node compose.mjs",
-    "all": "node tts.mjs && node record.mjs && node compose.mjs"
+    "all": "node tts.mjs && node record.mjs && node compose.mjs",
+    "talk": "DEMO_MODE=talk node record.mjs && DEMO_MODE=talk node compose.mjs"
   },
   "devDependencies": {
     "playwright": "1.65"

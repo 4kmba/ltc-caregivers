@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { audioFilter, shiftTimeline, panelStates } from "../compose.mjs";
+import { audioFilter, shiftTimeline, panelStates, panelSegments, withInterludes } from "../compose.mjs";
 
 test("음성은 문장 시작 시각만큼 늦춰 섞는다", () => {
   const f = audioFilter([{ index: 1, startMs: 0 }, { index: 2, startMs: 12500 }]);
@@ -41,4 +41,25 @@ test("자막 화면: 장면 제목만 → 문장을 말하는 동안 문장 자�
     { key: "scene:a", startMs: 19500 },
     { key: "line:b-0", startMs: 20000 },
   ]);
+});
+
+test("전환 카드가 떠 있는 동안 시작하려던 글자 영역은 카드가 끝난 뒤로 미룬다", () => {
+  const frames = [
+    { file: "a", t: 0 },
+    { file: "b", t: 10 },
+    { file: "b0", t: 10.5 },
+    { file: "c", t: 20 },
+  ];
+  const out = withInterludes(frames, [{ file: "card", t: 10, ms: 2000 }]);
+  assert.deepEqual(out, [
+    { file: "a", t: 0 },
+    { file: "card", t: 10 },
+    { file: "b0", t: 12 },
+    { file: "c", t: 20 },
+  ]);
+});
+
+test("글자 영역 그림은 30fps 프레임 수로 나누고, 한 프레임도 안 되는 그림은 뺀다", () => {
+  const segs = panelSegments([{ file: "a", t: 0 }, { file: "b", t: 1.001 }, { file: "c", t: 1.002 }], 2);
+  assert.deepEqual(segs, [{ file: "a", frames: 30 }, { file: "c", frames: 30 }]);
 });

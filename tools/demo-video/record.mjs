@@ -4,6 +4,7 @@
 //
 //   node record.mjs            (먼저 녹화용 서버를 켠다: launch.json의 dolbom-demo, 포트 8790)
 //   BASE_URL=http://localhost:8790 node record.mjs
+//   DEMO_MODE=talk node record.mjs   (발표용 무음판: 음성 없이 자막만, 장면마다 발표자 대본(talk)을 말할 만큼 길게. 결과는 out/talk/)
 //
 // 결과: out/raw.mp4 (780×1688, 30fps),
 //       out/timeline.json = { scenes: [{ id, startMs, endMs }], lines: [{ id, scene, text, startMs, endMs }] } (영상 시작 기준)
@@ -18,13 +19,15 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const TAP_REST_MS = 600;
+const TAP_REST_MS = 400;
 const SCROLL_MS = 900;
 
 // 문장 사이에 두는 숨. 이보다 짧으면 앞 문장과 붙어 들린다.
 const LINE_GAP_MS = 350;
 // 장면의 마지막 문장이 끝난 뒤, 다음 장면으로 넘어가기 전에 쉬는 시간.
-const SCENE_TAIL_MS = 900;
+const SCENE_TAIL_MS = 600;
+// AI 답을 기다리는 화면("10초쯤 걸려요")을 영상에 남기는 시간. 나머지 기다림은 잘라 낸다.
+const WAIT_SHOW_MS = 1500;
 
 // 지금(nowMs) 부른 문장이 언제 시작하고 끝나는지. 앞 문장(prevEndMs)이 아직 안 끝났으면 끝나고 숨을 쉰 뒤 시작한다.
 export function scheduleSay(nowMs, prevEndMs, durMs) {
@@ -33,6 +36,64 @@ export function scheduleSay(nowMs, prevEndMs, durMs) {
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// 발표자가 대본(talk)을 말하는 데 드는 시간. 발표 말투는 1초에 공백 뺀 글자 4.5자 정도로 잡고 숨 1초를 더한다.
+// 무음판 자막 한 줄을 띄워 둘 시간: 글자당 0.15초, 짧아도 1.2초.
+export function subtitleMs(text) {
+  return Math.max(1200, text.length * 150);
+}
+
+export function talkMs(text) {
+  const chars = (text ?? "").replace(/\s/g, "").length;
+  return chars ? Math.round((chars / 4.5) * 1000) + 1000 : 0;
+}
+
+// 발표자 대본 문서. 장면마다 영상 속 시각, 화면 자막(딸의 문장), 발표자가 할 말을 적는다.
+export function talkScript(scenes, timeline) {
+  const base = timeline[0]?.startMs ?? 0;
+  const mmss = (ms) => {
+    const t = Math.max(0, Math.round((ms - base) / 1000));
+    return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+  };
+  const rows = scenes.map((s, i) => {
+    const t = timeline.find((x) => x.id === s.id);
+    return `## ${i + 1}. ${s.caption} (${t ? `${mmss(t.startMs)}～${mmss(t.endMs)}` : "?"})\n\n화면 자막: ${s.lines.join(" ")}\n\n**말할 것:** ${s.talk ?? ""}\n`;
+  });
+  return `# 데모 영상 발표자 대본\n\n발표용 무음판(out/talk/demo.mp4)을 틀며 장면마다 아래를 말합니다. 시각은 영상 기준입니다.\n\n${rows.join("\n")}`;
+}
+
+// 잘라 낼 구간(cuts: [{ startMs, endMs }], 영상 시작 기준)을 빼고 그 뒤 시각을 앞으로 당긴다.
+// 프레임(t, 초)은 구간 안의 것을 버리되, 구간이 끝날 때 보이던 프레임 하나는 구간 시작 자리에 남긴다.
+// 문장과 장면의 시각(ms)은 구간 뒤면 당기고, 구간 안이면 구간 시작으로 붙인다.
+export function applyCuts({ frames, lines, scenes, endT }, cuts) {
+  const sorted = [...cuts].filter((c) => c.endMs > c.startMs).sort((a, b) => a.startMs - b.startMs);
+  const shiftMs = (ms) => {
+    let out = ms;
+    for (const c of sorted) {
+      if (ms >= c.endMs) out -= c.endMs - c.startMs;
+      else if (ms > c.startMs) out -= ms - c.startMs;
+    }
+    return out;
+  };
+  let kept = frames;
+  for (const c of sorted) {
+    const s = c.startMs / 1000;
+    const e = c.endMs / 1000;
+    const inside = kept.filter((f) => f.t >= s && f.t < e);
+    const shown = inside.at(-1);
+    kept = kept.filter((f) => f.t < s || f.t >= e);
+    // 구간 끝에서 보이던 화면이 다음 프레임이 올 때까지 이어지도록 구간 시작 자리에 다시 넣는다.
+    if (shown && !kept.some((f) => f.t === e)) kept = [...kept, { ...shown, t: e }].sort((a, b) => a.t - b.t);
+  }
+  const moveT = (t) => shiftMs(t * 1000) / 1000;
+  const move = (x) => ({ ...x, startMs: shiftMs(x.startMs), endMs: shiftMs(x.endMs) });
+  return {
+    frames: kept.map((f) => ({ ...f, t: moveT(f.t) })),
+    lines: lines.map(move),
+    scenes: scenes.map(move),
+    endT: moveT(endT),
+  };
+}
 
 // 받은 프레임(시각 순서)으로 ffmpeg concat 목록을 만든다. 프레임마다 다음 프레임까지 보인다.
 // frames: [{ file, t /* 초, 영상 시작 기준 */ }], endT: 마지막 프레임이 보일 끝 시각(초)
@@ -110,7 +171,7 @@ function installSpotlight(mark) {
   tick();
 }
 
-function makeHelpers(page, voice) {
+function makeHelpers(page, voice, cuts, t0) {
   const MARK = "data-demo-target";
   const target = page.locator(`[${MARK}]`).first();
   const clearMark = () => page.evaluate((m) => document.querySelectorAll(`[${m}]`).forEach((e) => e.removeAttribute(m)), MARK);
@@ -198,12 +259,24 @@ function makeHelpers(page, voice) {
       await page.waitForFunction((t) => document.body.innerText.includes(t), text, { timeout: ms });
       await sleep(300);
     },
+    // AI 답을 기다린다. 기다리는 화면은 WAIT_SHOW_MS만 남기고, 답이 뜰 때까지의 나머지는 영상에서 잘라 낸다.
+    // 말하는 중이면 그 말이 끝난 뒤부터 자른다(음성이 잘리지 않게).
+    async skipWait(text, ms = 30000) {
+      const shownUntil = Date.now() + WAIT_SHOW_MS;
+      await page.waitForFunction((t) => document.body.innerText.includes(t), text, { timeout: ms });
+      const start = Math.max(shownUntil, voice.prevEnd ?? 0);
+      const end = Date.now();
+      if (end > start) cuts.push({ startMs: Math.round(start - t0), endMs: Math.round(end - t0) });
+      await sleep(300);
+    },
   };
 }
 
 async function main() {
   const here = fileURLToPath(new URL(".", import.meta.url));
-  const outDir = join(here, "out");
+  const talkMode = process.env.DEMO_MODE === "talk";
+  const outDir = talkMode ? join(here, "out", "talk") : join(here, "out");
+  await mkdir(outDir, { recursive: true });
   const baseUrl = process.env.BASE_URL ?? "http://localhost:8790";
   const { SCENES } = await import("./scenes.mjs");
 
@@ -211,10 +284,16 @@ async function main() {
   await rm(join(outDir, "raw.mp4"), { force: true });
   await rm(join(outDir, "timeline.json"), { force: true });
   let durations;
-  try {
-    durations = JSON.parse(await readFile(join(outDir, "durations.json"), "utf-8"));
-  } catch {
-    throw new Error("out/durations.json이 없어요. 먼저 node tts.mjs를 실행해 주세요.");
+  if (talkMode) {
+    // 음성이 없으니 자막을 훑어볼 시간만큼 문장 길이를 잡는다. 관객은 발표자 말을 듣고 자막은 훑기만 하므로 음성판보다 짧다.
+    const { narrationLines: all } = await import("./scenes.mjs");
+    durations = Object.fromEntries(all(SCENES).map((l) => [l.id, subtitleMs(l.narration)]));
+  } else {
+    try {
+      durations = JSON.parse(await readFile(join(outDir, "durations.json"), "utf-8"));
+    } catch {
+      throw new Error("out/durations.json이 없어요. 먼저 node tts.mjs를 실행해 주세요.");
+    }
   }
   try {
     await fetch(baseUrl);
@@ -281,16 +360,21 @@ async function main() {
       if (this.prevEnd != null) await sleep(Math.max(0, this.prevEnd - Date.now()));
     },
   };
-  const h = makeHelpers(page, voice);
+  const cuts = [];
+  const h = makeHelpers(page, voice, cuts, t0);
   const scenes = [];
   try {
     for (const scene of SCENES) {
       const start = Date.now();
       voice.scene = scene;
       voice.next = 0;
+      // 전환 카드가 덮고 있는 동안은 화면을 멈춰 둔다. 장면은 카드가 걷힌 뒤 시작한다.
+      if (scene.interlude) await sleep(scene.interlude.ms);
       await scene.run(h);
       if (voice.next !== scene.lines.length) throw new Error(`${scene.id} 장면에서 말하지 않은 문장이 있어요: "${scene.lines[voice.next]}"`);
       await sleep(Math.max(0, voice.prevEnd + SCENE_TAIL_MS - Date.now()));
+      // 발표용 무음판은 발표자가 대본을 다 말할 때까지 장면을 붙잡아 둔다.
+      if (talkMode) await sleep(Math.max(0, start + talkMs(scene.talk) - Date.now()));
       scenes.push({ id: scene.id, startMs: Math.round(start - t0), endMs: Math.round(Date.now() - t0) });
       console.log(`${scene.id}: ${((Date.now() - start) / 1000).toFixed(1)}초`);
     }
@@ -300,16 +384,19 @@ async function main() {
     await browser.close();
     await Promise.all(writes);
   }
-  const endT = scenes.at(-1).endMs / 1000;
-  await writeFile(join(frameDir, "list.ffconcat"), concatList(frames, endT), "utf-8");
+  const cut = applyCuts({ frames, lines, scenes, endT: scenes.at(-1).endMs / 1000 }, cuts);
+  await writeFile(join(frameDir, "list.ffconcat"), concatList(cut.frames, cut.endT), "utf-8");
   await promisify(execFile)("ffmpeg", [
     "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", join(frameDir, "list.ffconcat"),
     "-vf", "fps=30,scale=780:1688:flags=lanczos,format=yuv420p", "-c:v", "libx264", "-crf", "14", "-preset", "medium",
     join(outDir, "raw.mp4"),
   ]);
-  await writeFile(join(outDir, "timeline.json"), JSON.stringify({ scenes, lines }, null, 2), "utf-8");
-  const total = scenes.at(-1).endMs - scenes[0].startMs;
-  console.log(`녹화 ${(total / 1000).toFixed(1)}초, 프레임 ${frames.length}장 → out/raw.mp4, out/timeline.json`);
+  await writeFile(join(outDir, "timeline.json"), JSON.stringify({ scenes: cut.scenes, lines: cut.lines }, null, 2), "utf-8");
+  if (talkMode) await writeFile(join(outDir, "script.md"), talkScript(SCENES, cut.scenes), "utf-8");
+  const total = cut.scenes.at(-1).endMs - cut.scenes[0].startMs;
+  const cutMs = cuts.reduce((n, c) => n + c.endMs - c.startMs, 0);
+  const where = talkMode ? "out/talk" : "out";
+  console.log(`녹화 ${(total / 1000).toFixed(1)}초(기다림 ${(cutMs / 1000).toFixed(1)}초 잘라 냄), 프레임 ${cut.frames.length}장 → ${where}/raw.mp4, ${where}/timeline.json${talkMode ? `, ${where}/script.md` : ""}`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

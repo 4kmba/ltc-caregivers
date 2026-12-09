@@ -25,10 +25,10 @@ test("모든 장면에 자막, 문장 목록, 조작이 있다", () => {
   }
 });
 
-test("원고 전체는 500자 이상 800자 이하이고, 한 문장은 자막으로 읽을 만큼 짧다", () => {
+test("원고 전체는 300자 이상 550자 이하이고, 한 문장은 자막으로 읽을 만큼 짧다", () => {
   const all = SCENES.flatMap((s) => s.lines);
   const total = all.reduce((n, l) => n + l.length, 0);
-  assert.ok(total >= 500 && total <= 800, `원고 ${total}자`);
+  assert.ok(total >= 300 && total <= 550, `원고 ${total}자`);
   for (const l of all) assert.ok(l.length <= 60, `너무 긴 문장: ${l}`);
 });
 
@@ -72,9 +72,16 @@ test("다른 상황 사이에서는 나오지 않는 '지난번에 없던 제안
 test("기록 화면 장면은 AI 답을 기다리고 대체 문구가 없는지 확인한 뒤에 결과를 설명한다", async () => {
   for (const id of ["record", "new-record"]) {
     const calls = await callsOf(SCENES.find((s) => s.id === id));
-    const wait = calls.indexOf("waitFor:가장 먼저 살펴볼 제안");
+    const wait = calls.indexOf("skipWait:가장 먼저 살펴볼 제안");
     const check = calls.indexOf("assertAbsent:AI 연결이 되지 않아");
     const saysAfterWait = calls.slice(wait + 1).findIndex((c) => c.startsWith("say:")) + wait + 1;
     assert.ok(wait >= 0 && wait < check && check < saysAfterWait, `${id}: ${calls.join(" ")}`);
   }
+});
+
+test("장면마다 발표자 대본(talk)이 있고, 장면 대본을 모두 말하면 2분 안쪽이다", async () => {
+  const { talkMs } = await import("../record.mjs");
+  for (const s of SCENES) assert.ok(s.talk?.trim(), `${s.id} 대본이 비어 있음`);
+  const total = SCENES.reduce((n, s) => n + talkMs(s.talk), 0);
+  assert.ok(total <= 115000, `대본 ${Math.round(total / 1000)}초`);
 });
