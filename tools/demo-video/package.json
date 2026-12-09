@@ -1,0 +1,20 @@
+{
+  "name": "dolbom-demo-video",
+  "private": true,
+  "type": "module",
+  "description": "12/12 발표용 돌봄수첩 데모 영상을 음성 → 녹화 → 합성 순서로 만든다",
+  "engines": {
+    "node": ">=22.9"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "tts": "node tts.mjs",
+    "record": "node record.mjs",
+    "compose": "node compose.mjs",
+    "all": "node tts.mjs && node record.mjs && node compose.mjs",
+    "talk": "DEMO_MODE=talk node record.mjs && DEMO_MODE=talk node compose.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65"
+  }
+}
